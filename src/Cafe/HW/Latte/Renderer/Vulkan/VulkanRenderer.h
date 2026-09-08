@@ -413,6 +413,7 @@ private:
 		VkDescriptorSetInfo* activePixelDS{ nullptr };
 		VkDescriptorSetInfo* activeGeometryDS{ nullptr };
 		bool descriptorSetsChanged{ false };
+		CachedFBOVk::RendertargetSelfDependencyMask m_curRenderpassSelfDependencyInfo{};
 		VkImageAspectFlags feedbackLoopImageAspect{0xFFFFFFFF};
 		// ultimo resultado de CheckForSelfDependency (persistente entre draws; Mandacaru V11.28)
 		VkImageAspectFlags selfDepAspect{0};

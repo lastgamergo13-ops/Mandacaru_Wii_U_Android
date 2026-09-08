@@ -1050,7 +1050,7 @@ VkDescriptorSetInfo* VulkanRenderer::draw_getOrCreateDescriptorSet(PipelineInfo*
 
 void VulkanRenderer::sync_inputTexturesChanged(bool withinFeedbackLoopRenderPass)
 {
-	bool writeFlushRequired = false;
+	bool writeFlushRequired = withinFeedbackLoopRenderPass; // feedback loop still requires us to emit a barrier
 
 	if (m_state.activeVertexDS)
 	{
@@ -1240,49 +1240,35 @@ bool s_syncOnNextDraw = false;
 void VulkanRenderer::draw_setRenderPass()
 {
 	CachedFBOVk* fboVk = m_state.activeFBO;
-	// note - pixel self dependency can be handled via feedback_loop extension
-	// vertex/geometry self dependency needs renderpass split
-	CachedFBOVk::RendertargetSelfDependencyMask renderSelfDependencyInfo{};
-	// V11.28: o estado de self-dependency precisa persistir entre draws. Antes era recalculado so quando os descriptors
-	// mudavam, entao ao reutilizar o renderpass ele virava "sem dependencia" e a barreira/divisao de pass se perdia
-	// (drivers sem VK_EXT_attachment_feedback_loop_layout, como o Adreno stock -> DEVICE_LOST no MK8/SM3DW).
-	renderSelfDependencyInfo.aspectMaskFlags = m_state.selfDepAspect;
-	renderSelfDependencyInfo.hasNonPixelSelfDependency = m_state.selfDepNonPixel;
+	// note - vertex/geometry self dependency needs renderpass split
 
-	// update self-dependency state
+	auto& currentSelfDependencyInfo = m_state.m_curRenderpassSelfDependencyInfo;
 	if (m_state.descriptorSetsChanged || m_state.activeRenderpassFBO != fboVk)
 	{
-		renderSelfDependencyInfo = fboVk->CheckForSelfDependency(m_state.activeVertexDS, m_state.activeGeometryDS, m_state.activePixelDS);
-		m_state.selfDepAspect = renderSelfDependencyInfo.aspectMaskFlags;
-		m_state.selfDepNonPixel = renderSelfDependencyInfo.hasNonPixelSelfDependency;
+		currentSelfDependencyInfo = fboVk->CheckForSelfDependency(m_state.activeVertexDS, m_state.activeGeometryDS, m_state.activePixelDS);
 	}
 
 	auto vkObjRenderPass = fboVk->GetRenderPassObj();
 	auto vkObjFramebuffer = fboVk->GetFramebufferObj();
 
-	bool feedbackLoopHandlesSelfDependency = UseAttachmentFeedbackLoop() && renderSelfDependencyInfo.HasSelfDependency() && !renderSelfDependencyInfo.HasVertexOrGeometrySelfDependency();
-	bool selfDependencyNeedsPassSplit = renderSelfDependencyInfo.HasSelfDependency() && !feedbackLoopHandlesSelfDependency;
+	bool feedbackLoopHandlesSelfDependency = UseAttachmentFeedbackLoop() && currentSelfDependencyInfo.HasSelfDependency() && !currentSelfDependencyInfo.HasVertexOrGeometrySelfDependency();
+	bool selfDependencyNeedsPassSplit = currentSelfDependencyInfo.HasSelfDependency() && !feedbackLoopHandlesSelfDependency;
 	bool overridePassReuse = selfDependencyNeedsPassSplit && (GetConfig().vk_accurate_barriers || m_state.activePipelineInfo->neverSkipAccurateBarrier);
 
 	if (!overridePassReuse && m_state.activeRenderpassFBO == fboVk)
 	{
-		if (m_state.descriptorSetsChanged)
+		if (m_state.descriptorSetsChanged || feedbackLoopHandlesSelfDependency)
 			sync_inputTexturesChanged(feedbackLoopHandlesSelfDependency);
-		if (UseAttachmentFeedbackLoop() && renderSelfDependencyInfo.GetAspectMask() != m_state.feedbackLoopImageAspect)
+		if (UseAttachmentFeedbackLoop() && currentSelfDependencyInfo.GetAspectMask() != m_state.feedbackLoopImageAspect)
 		{
-			m_state.feedbackLoopImageAspect = renderSelfDependencyInfo.GetAspectMask();
-			vkCmdSetAttachmentFeedbackLoopEnableEXT(m_state.currentCommandBuffer, renderSelfDependencyInfo.GetAspectMask());
+			m_state.feedbackLoopImageAspect = currentSelfDependencyInfo.GetAspectMask();
+			vkCmdSetAttachmentFeedbackLoopEnableEXT(m_state.currentCommandBuffer, currentSelfDependencyInfo.GetAspectMask());
 		}
 		return;
 	}
 	draw_endRenderPass();
 	if (m_state.descriptorSetsChanged)
 		sync_inputTexturesChanged();
-
-	// assume that FBO changed, update self-dependency state
-	renderSelfDependencyInfo = fboVk->CheckForSelfDependency(m_state.activeVertexDS, m_state.activeGeometryDS, m_state.activePixelDS);
-	m_state.selfDepAspect = renderSelfDependencyInfo.aspectMaskFlags;
-	m_state.selfDepNonPixel = renderSelfDependencyInfo.hasNonPixelSelfDependency;
 
 	sync_RenderPassLoadTextures(fboVk);
 
@@ -1309,10 +1295,10 @@ void VulkanRenderer::draw_setRenderPass()
 	}
 
 	m_state.activeRenderpassFBO = fboVk;
-	if (UseAttachmentFeedbackLoop() && renderSelfDependencyInfo.GetAspectMask() != m_state.feedbackLoopImageAspect)
+	if (UseAttachmentFeedbackLoop() && currentSelfDependencyInfo.GetAspectMask() != m_state.feedbackLoopImageAspect)
 	{
-		m_state.feedbackLoopImageAspect = renderSelfDependencyInfo.GetAspectMask();
-		vkCmdSetAttachmentFeedbackLoopEnableEXT(m_state.currentCommandBuffer, renderSelfDependencyInfo.GetAspectMask());
+		m_state.feedbackLoopImageAspect = currentSelfDependencyInfo.GetAspectMask();
+		vkCmdSetAttachmentFeedbackLoopEnableEXT(m_state.currentCommandBuffer, currentSelfDependencyInfo.GetAspectMask());
 	}
 
 	vkObjRenderPass->flagForCurrentCommandBuffer();
