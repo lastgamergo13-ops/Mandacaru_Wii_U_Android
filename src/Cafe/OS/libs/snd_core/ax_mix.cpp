@@ -3,6 +3,7 @@
 #include "Cafe/HW/MMU/MMU.h"
 #include "config/ActiveSettings.h"
 #include "config/CemuConfig.h"
+#include "Common/CafeStaticVar.h"
 
 void mic_updateOnAXFrame();
 

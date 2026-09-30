@@ -1,3 +1,4 @@
+#include "Common/CafeStaticVar.h"
 #include "fsa_types.h"
 #include "iosu_fsa.h"
 #include "Cafe/IOSU/kernel/iosu_kernel.h"
@@ -155,7 +156,8 @@ namespace iosu
 	namespace fsa
 	{
 		IOSMsgQueueId sFSAIoMsgQueue;
-		SysAllocator<iosu::kernel::IOSMessage, 352> _m_sFSAIoMsgQueueMsgBuffer;
+		constinit IOSUStaticData s_fsaStaticData;
+		CafeStaticVar<iosu::kernel::IOSMessage, 352> _m_sFSAIoMsgQueueMsgBuffer{s_fsaStaticData};
 		std::thread sFSAIoThread;
 
 		struct FSAClient // IOSU's counterpart to the coreinit FSClient struct
@@ -1107,6 +1109,7 @@ namespace iosu
 
 		void Initialize()
 		{
+			s_fsaStaticData.Allocate();
 			for (auto& it : sFSAClientArray)
 				it.ReleaseAndCleanup();
 			sFSAIoMsgQueue = (IOSMsgQueueId)IOS_CreateMessageQueue(_m_sFSAIoMsgQueueMsgBuffer.GetPtr(), _m_sFSAIoMsgQueueMsgBuffer.GetCount());
@@ -1120,6 +1123,8 @@ namespace iosu
 		{
 			IOS_SendMessage(sFSAIoMsgQueue, 0, 0);
 			sFSAIoThread.join();
+			IOS_DestroyMessageQueue(sFSAIoMsgQueue);
+			s_fsaStaticData.Deallocate();
 		}
 	} // namespace fsa
 } // namespace iosu
