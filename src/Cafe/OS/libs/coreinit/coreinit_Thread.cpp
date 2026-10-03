@@ -47,23 +47,20 @@ std::string LCDiag_AnalyzeClobber(uint32 crashThread); // coreinit_LockedCache.c
 #endif
 #endif
 
-namespace {
-
-void enableFlushDenormalsToZero()
+static void ConfigureHostFloatingPointEnvironment()
 {
 #if defined(ARCH_X86_64)
 	_mm_setcsr(_mm_getcsr() | 0x8000);
 #elif defined(__arm64__)
+	// enable flush-to-zero and preserve NaN signs and payloads (FZ=1, DN=0)
 #if defined(__clang__)
-	__arm_wsr64("fpcr", __arm_rsr64("fpcr") | (1 << 24));
+	__arm_wsr64("fpcr", (__arm_rsr64("fpcr") | (1 << 24)) & ~(1 << 25));
 #elif defined(__GNUC__)
-	__builtin_aarch64_set_fpcr(__builtin_aarch64_get_fpcr() | (1 << 24));
+	__builtin_aarch64_set_fpcr((__builtin_aarch64_get_fpcr() | (1 << 24)) & ~(1 << 25));
 #elif defined(_MSC_VER)
-	_WriteStatusReg(ARM64_FPCR, _ReadStatusReg(ARM64_FPCR) | (1 << 24));
+	_WriteStatusReg(ARM64_FPCR, (_ReadStatusReg(ARM64_FPCR) | (1 << 24)) & ~(1 << 25));
 #endif
 #endif
-}
-
 }
 
 SlimRWLock srwlock_activeThreadList;
@@ -2145,7 +2142,7 @@ namespace coreinit
 		t_assignedCoreIndex = AndroidHostCoreIndex(hostThread->selectedCore);
 #endif
 
-		enableFlushDenormalsToZero();
+		ConfigureHostFloatingPointEnvironment();
 
 #if defined(__ANDROID__)
 		// Not updated per-iteration (that loop can run many thousands of times per second --
@@ -2215,7 +2212,7 @@ namespace coreinit
 		Watchdog_SetThreadStatus(fmt::format("core {} - starting up", (uintptr_t)_assignedCoreIndex));
 #endif
 
-		enableFlushDenormalsToZero();
+		ConfigureHostFloatingPointEnvironment();
 
 #if BOOST_OS_LINUX
 		if (g_gdbstub)
