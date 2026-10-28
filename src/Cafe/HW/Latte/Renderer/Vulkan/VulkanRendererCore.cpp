@@ -1540,6 +1540,7 @@ void VulkanRenderer::draw_execute_first(uint32 baseVertex, uint32 baseInstance, 
 		// invalid/uninitialized pipeline
 		g_latteDrawsSkippedNoPipeline.fetch_add(1, std::memory_order_relaxed); // Mandacaru (diagnostico; o contador e barato, so a linha de log depende do interruptor)
 		m_state.activeVertexDS = nullptr;
+		m_state.drawSequenceSkip = true;
 		return;
 	}
 
@@ -1750,7 +1751,7 @@ void VulkanRenderer::draw_execute_continued(uint32 baseVertex, uint32 baseInstan
 	{
 		// invalid/uninitialized pipeline
 		g_latteDrawsSkippedNoPipeline.fetch_add(1, std::memory_order_relaxed); // Mandacaru (diagnostico)
-		//m_state.activeVertexDS = nullptr;
+		m_state.drawSequenceSkip = true;
 		return;
 	}
 
