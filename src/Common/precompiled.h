@@ -385,12 +385,33 @@ inline unsigned char _addcarry_u64(unsigned char carry, unsigned long long a, un
 
 // asserts
 
+// Mandacaru: todo assert que dispara em release agora informa ARQUIVO:LINHA(funcao) antes de agir. Em release, DEBUG_BREAK e
+// raise(SIGTRAP): no Android isso aparecia no log como "signal 5" sem dizer qual assert falhou (parecia crash do driver).
+// O tratador de sinais (ExceptionHandler_posix.cpp) instala g_cemuAssertHook; se ele devolver true o assert foi tratado
+// ("modo suave": registra e continua) e nao ha trap. Sem gancho (Windows/macOS/Linux) o comportamento e o original.
+#if defined(__clang__) || defined(__GNUC__) || (defined(_MSC_VER) && _MSC_VER >= 1926)
+    #define CEMU_BI_FILE __builtin_FILE()
+    #define CEMU_BI_LINE __builtin_LINE()
+    #define CEMU_BI_FUNC __builtin_FUNCTION()
+#else
+    #define CEMU_BI_FILE ""
+    #define CEMU_BI_LINE 0
+    #define CEMU_BI_FUNC ""
+#endif
+using CemuAssertHookFn = bool (*)(const char* kind, const char* file, unsigned line, const char* func);
+inline CemuAssertHookFn g_cemuAssertHook = nullptr;
+inline void cemu_assert_fail(const char* kind, const char* file, unsigned line, const char* func)
+{
+    if (g_cemuAssertHook && g_cemuAssertHook(kind, file, line, func))
+        return;
+    DEBUG_BREAK;
+}
 
-inline void cemu_assert(bool _condition)
+inline void cemu_assert(bool _condition, const char* _file = CEMU_BI_FILE, unsigned _line = CEMU_BI_LINE, const char* _func = CEMU_BI_FUNC)
 {
     if ((_condition) == false)
     {
-        DEBUG_BREAK;
+        cemu_assert_fail("cemu_assert", _file, _line, _func);
     }
 }
 
@@ -409,9 +430,9 @@ inline void cemu_assert_suspicious()
 {
 }
 
-inline void cemu_assert_error()
+inline void cemu_assert_error(const char* _file = CEMU_BI_FILE, unsigned _line = CEMU_BI_LINE, const char* _func = CEMU_BI_FUNC)
 {
-	DEBUG_BREAK;
+	cemu_assert_fail("cemu_assert_error", _file, _line, _func);
 }
 #else
 inline void cemu_assert_debug(bool _condition)
@@ -430,13 +451,13 @@ inline void cemu_assert_suspicious()
     DEBUG_BREAK;
 }
 
-inline void cemu_assert_error()
+inline void cemu_assert_error(const char* _file = CEMU_BI_FILE, unsigned _line = CEMU_BI_LINE, const char* _func = CEMU_BI_FUNC)
 {
-    DEBUG_BREAK;
+    cemu_assert_fail("cemu_assert_error", _file, _line, _func);
 }
 #endif
 
-#define assert_dbg() DEBUG_BREAK // old style unconditional generic assert
+#define assert_dbg() cemu_assert_fail("assert_dbg", __FILE__, __LINE__, __func__) // old style unconditional generic assert (Mandacaru: com local no log)
 
 // MEMPTR
 #include "Common/MemPtr.h"

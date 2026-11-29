@@ -373,3 +373,62 @@ crash.
     crash quando o jogo e aberto varias vezes seguidas. Quando o Android mata o app
     (calor critico/memoria, sem sinal), o ultimo trecho do log pode faltar; no log 1
     desta rodada o Thermal estava "Critical" e a RAM livre em ~120 MB.     [HIPOTESE]
+
+15. ATUALIZACAO (SIGTRAP NAO ERA DO DRIVER: era assert do cache de buffers da GPU)
+--------------------------------------------------------------------------------
+ a) O log do crash (Turnip v27.0.0-R3, frame 3111) traz o backtrace nativo da LatteThread
+    DEPOIS do cabecalho "Error: signal 5":                                  [PROVADO]
+        libc tgkill+0xc -> libCemuAndroid.so+0xf061ec -> LatteBufferCache_reserveRange+0x128
+        -> LatteBufferCache_Sync+0x3a0 -> VulkanRenderer::draw_execute_first -> draw_execute
+    Registradores: x8=0x83 (syscall tgkill), x1=25615 (tid da LatteThread), x2=5 (SIGTRAP):
+    o processo chamou raise(SIGTRAP) nele mesmo. Em release, DEBUG_BREAK (precompiled.h) e
+    raise(SIGTRAP), entao qualquer cemu_assert/cemu_assert_error/assert_dbg que falha derruba
+    o app. As hipoteses das secoes 9 e 12c ("assert do driver Turnip") ficam DESCARTADAS.
+    A "migalha" Latte draw: vkCmdBindIndexBuffer do log e so a ultima gravada pela thread
+    (fica velha quando um desenho e pulado), nao o ponto do trap.
+ b) Qual assert: a funcao logo antes de reserveRange no binario e BufferCacheNode::Create, cujo
+    assert e cemu_assert(false) apos "Failed to free enough memory in GPU buffer".   [INFERENCIA]
+    A mensagem de log desse caminho nao aparece no arquivo; por isso a correcao abaixo tambem
+    grava o local exato de qualquer assert. O heap do cache de buffers tem 164 MB
+    (LatteThread.cpp: LatteBufferCache_init(164 MB)).
+ c) Gatilhos possiveis (NAO distinguidos): (1) pedido de range gigante por tamanho/indice lixo
+    (o crashfix desliga MergeVisibleNodes e o jogo pode mandar indices invalidos); (2)
+    fragmentacao do heap por nos com dados de streamout (CleanupCacheAggressive so remove nos
+    "RAM only").                                                                  [HIPOTESE]
+ d) CORRECOES (NAO COMPILADAS/TESTADAS em jogo):
+    - LatteBufferCache.cpp: reserveRange limita pedidos maiores que metade do heap (log
+      "[BufferCache] pedido de range GIGANTE limitado"); Create troca o assert por 3 etapas:
+      limpeza de emergencia (inclui nos de streamout), liberar desalocacoes pendentes e, por
+      fim, no "vazio" sem upload (defeito visual possivel, sem crash). Logs "[BufferCache]
+      SEM MEMORIA #n" com tamanho do pedido, heap, nos e desalocacoes pendentes.
+    - precompiled.h: cemu_assert/cemu_assert_error/assert_dbg passam arquivo:linha:funcao ao
+      gancho g_cemuAssertHook (sem gancho = comportamento original no Windows/macOS/Linux).
+    - ExceptionHandler_posix.cpp: gancho Android. Cada assert que falha vira "[Assert] ..." no
+      log; modo SUAVE por padrao (registra e continua). Para o modo fatal crie o arquivo vazio
+      assert_fatal.txt na pasta de dados: o SIGTRAP vem com "[Assert] ... <-- este e o assert
+      que derrubou o app" no relatorio de crash.
+    Risco do modo suave: um assert que protege uma invariante pode, depois, causar outro crash
+    (SIGSEGV). O log "[Assert]" mostra o local para corrigir de verdade.
+ e) COMO LER O PROXIMO LOG: procure "[Assert]", "[BufferCache]" e o backtrace "#NN pc" depois de
+    "Error: signal". Se aparecer "[BufferCache] pedido de range GIGANTE", o gatilho e (c1) e o
+    endereco/tamanho indicam qual buffer do jogo e invalido; se aparecer "SEM MEMORIA" com
+    pedido pequeno, e (c2).
+ f) ANALISE DO CRASHFIX (MergeVisibleNodes), a partir do dump [Codigo] deste log: o IP 0x05B6E680
+    e inicio de bloco do JIT. O acesso invalido esta no laco de 0x05B6E68C: r6 = lwz -12(r27)
+    (Locked Cache) e usado como indice sem limite: mulli r5,r6,24 / add r18,r7,r5 /
+    lwz r9,16(r18) em 0x05B6E6A4-0x05B6E6AC. Nao ha espaco para inserir uma checagem de limite
+    so trocando palavras; nenhum patch novo foi feito.                           [ANALISE]
+ g) PACKS NOVOS (assets/graphicPacks/WatchDogs/Graphics), NAO TESTADOS em jogo:
+    - PostFXResolution: reduz so os buffers intermediarios (576x336/324, 288x176, 864x480).
+    - SceneResolution: reduz so a cena 3D (1152x656/648), HUD continua 1280x720.
+    Nao ative junto com o pack Resolution (redefinem os mesmos tamanhos). version.txt dos
+    assets: v990-mandacaru5 -> v990-mandacaru6 (o app reextrai os packs).
+
+ ARQUIVOS ALTERADOS NESTA RODADA
+    src/Cafe/HW/Latte/Core/LatteBufferCache.cpp
+    src/Common/precompiled.h
+    src/Common/ExceptionHandler/ExceptionHandler_posix.cpp
+    src/android/app/src/main/assets/graphicPacks/version.txt
+    src/android/app/src/main/assets/graphicPacks/WatchDogs/Graphics/PostFXResolution/rules.txt
+    src/android/app/src/main/assets/graphicPacks/WatchDogs/Graphics/SceneResolution/rules.txt
+    Relatórios/Watch Dogs Crashfix/relatorio-watchdogs-crashfix.txt

@@ -935,6 +935,8 @@ public:
 		return m_hasCacheAlloc;
 	}
 
+	bool IsDummy() const { return m_isDummy; }
+
 	void ReleaseCacheMemoryImmediately()
 	{
 		if (m_hasCacheAlloc)
@@ -1168,6 +1170,8 @@ private:
 	MPTR m_rangeEnd; // (exclusive)
 	bool m_hasCacheAlloc{ false };
 	uint32 m_cacheOffset{ 0 };
+	// Mandacaru: no sem memoria no heap da GPU (ultimo recurso, em vez de derrubar o app). Nunca recebe upload/copia.
+	bool m_isDummy{ false };
 	// usage
 	uint32 m_lastDrawcall;
 	uint32 m_lastFrame;
@@ -1222,6 +1226,8 @@ private:
 
 	void syncFromRAM(MPTR rangeBegin, MPTR rangeEnd)
 	{
+		if (m_isDummy)
+			return;
 		cemu_assert_debug(rangeBegin >= m_rangeBegin);
 		cemu_assert_debug(rangeEnd <= m_rangeEnd);
 		cemu_assert_debug(rangeEnd > rangeBegin);
@@ -1235,6 +1241,8 @@ private:
 
 	void syncFromNode(BufferCacheNode* srcNode)
 	{
+		if (m_isDummy || srcNode->m_isDummy)
+			return;
 		// get shared range
 		MPTR rangeBegin = std::max(m_rangeBegin, srcNode->m_rangeBegin);
 		MPTR rangeEnd = std::min(m_rangeEnd, srcNode->m_rangeEnd);
@@ -1254,6 +1262,8 @@ private:
 
 	void uploadPages(uint32 firstPage, uint32 lastPagePlusOne)
 	{
+		if (m_isDummy)
+			return;
 		cemu_assert_debug(lastPagePlusOne > firstPage);
 		uint32 uploadRangeBegin = m_rangeBegin + firstPage * CACHE_PAGE_SIZE;
 		uint32 uploadRangeEnd = m_rangeBegin + lastPagePlusOne * CACHE_PAGE_SIZE;
@@ -1276,6 +1286,8 @@ private:
 	// also updates the page hash to match the uploaded data (strict match)
 	sint32 uploadPageWithStreamoutFiltered(uint32 pageIndex)
 	{
+		if (m_isDummy)
+			return 0;
 		uint8 pageCopy[CACHE_PAGE_SIZE];
 		memcpy(pageCopy, memory_getPointerFromPhysicalOffset(m_rangeBegin + pageIndex * CACHE_PAGE_SIZE), CACHE_PAGE_SIZE);
 
@@ -1475,6 +1487,27 @@ public:
 		}
 	}
 
+	// Mandacaru: limpeza de EMERGENCIA. Alem do que CleanupCacheAggressive remove, descarta tambem os nos com dados de streamout
+	// (perde dados escritos so na GPU: pode haver defeito visual, mas e melhor que derrubar o app). Poupa so o range pedido e o que esta em uso.
+	static void CleanupCacheEmergency(MPTR excludedRangeBegin, MPTR excludedRangeEnd, uint32& outNodes, uint64& outBytes)
+	{
+		size_t i = 0;
+		while (i < s_allCacheNodes.size())
+		{
+			BufferCacheNode* node = s_allCacheNodes[i];
+			if (node->isInUse() || node->m_isDummy || (node->GetRangeBegin() < excludedRangeEnd && node->GetRangeEnd() > excludedRangeBegin))
+			{
+				i++;
+				continue;
+			}
+			outNodes++;
+			outBytes += (node->GetRangeEnd() - node->GetRangeBegin());
+			node->ReleaseCacheMemoryImmediately();
+			LatteBufferCache_removeSingleNodeFromTree(node);
+			delete node;
+		}
+	}
+
 	static BufferCacheNode* Create(MPTR rangeBegin, MPTR rangeEnd, std::span<BufferCacheNode*> overlappingObjects)
 	{
 		auto newRange = new BufferCacheNode(rangeBegin, rangeEnd);
@@ -1498,8 +1531,26 @@ public:
 				CleanupCacheAggressive(rangeBegin, rangeEnd);
 				if (!newRange->allocateCacheMemory())
 				{
-					cemuLog_log(LogType::Force, "Failed to free enough memory in GPU buffer");
-					cemu_assert(false);
+					// Mandacaru: antes isto era cemu_assert(false) = SIGTRAP (crash do WATCH DOGS). Agora escala em 3 etapas.
+					uint32 heapSizeNow = 0, allocNow = 0, allocCountNow = 0;
+					g_gpuBufferHeap->getStats(heapSizeNow, allocNow, allocCountNow);
+					static uint32 s_oomCount = 0;
+					s_oomCount++;
+					cemuLog_log(LogType::Force, "[BufferCache] SEM MEMORIA #{}: pedido {} KB (range {:08x}-{:08x}); heap {} KB, em uso {} KB, {} alocacoes, {} nos, {} desalocacoes pendentes. Limpeza de emergencia...", s_oomCount, (rangeEnd - rangeBegin + 1023) / 1024, rangeBegin, rangeEnd, heapSizeNow / 1024, allocNow / 1024, allocCountNow, s_allCacheNodes.size(), g_deallocateQueue.size());
+					uint32 emergencyNodes = 0;
+					uint64 emergencyBytes = 0;
+					CleanupCacheEmergency(rangeBegin, rangeEnd, emergencyNodes, emergencyBytes);
+					cemuLog_log(LogType::Force, "[BufferCache] limpeza de emergencia descartou {} no(s), {} KB (inclui dados de streamout)", emergencyNodes, emergencyBytes / 1024);
+					if (!newRange->allocateCacheMemory())
+					{
+						// libera tambem as desalocacoes adiadas (so ficam ocupando espaco ate o fim do draw)
+						ProcessDeallocations();
+						if (!newRange->allocateCacheMemory())
+						{
+							cemuLog_log(LogType::Force, "[BufferCache] AINDA sem memoria para {} KB: o draw usara um buffer vazio (defeito visual possivel, sem crash)", (rangeEnd - rangeBegin + 1023) / 1024);
+							newRange->m_isDummy = true;
+						}
+					}
 				}
 			}
 		}
@@ -1531,6 +1582,21 @@ void LatteBufferCache_removeSingleNodeFromTree(BufferCacheNode* node)
 
 BufferCacheNode* LatteBufferCache_reserveRange(MPTR physAddress, uint32 size)
 {
+	// Mandacaru: um pedido maior que ~metade do heap nunca cabe (indices/tamanho lixo do jogo viram ranges de centenas de MB e
+	// derrubavam o app com SIGTRAP). Limita e registra uma vez por tamanho, com o endereco e o tamanho original.
+	{
+		uint32 heapSizeLimit = 0, unusedA = 0, unusedB = 0;
+		g_gpuBufferHeap->getStats(heapSizeLimit, unusedA, unusedB);
+		const uint32 maxRequest = (heapSizeLimit / 2) & ~CACHE_PAGE_SIZE_M1;
+		if (maxRequest != 0 && size > maxRequest)
+		{
+			static uint32 s_clampLogCount = 0;
+			if (s_clampLogCount < 50 || (s_clampLogCount % 1000) == 0)
+				cemuLog_log(LogType::Force, "[BufferCache] pedido de range GIGANTE limitado: endereco {:08x} tamanho {} KB -> {} KB (heap {} KB). Provavel dado invalido do jogo (indices/tamanho de buffer).", physAddress, size / 1024, maxRequest / 1024, heapSizeLimit / 1024);
+			s_clampLogCount++;
+			size = maxRequest;
+		}
+	}
 	MPTR rangeStart = physAddress - (physAddress % CACHE_PAGE_SIZE);
 	MPTR rangeEnd = (physAddress + size + CACHE_PAGE_SIZE_M1) & ~CACHE_PAGE_SIZE_M1;
 
@@ -1577,6 +1643,8 @@ void LatteBufferCache_copyStreamoutDataToCache(MPTR physAddress, uint32 size, ui
 
 	auto range = LatteBufferCache_reserveRange(physAddress, size);
 	range->flagInUse();
+	if (range->IsDummy())
+		return;
 
 	g_renderer->bufferCache_copyStreamoutToMainBuffer(streamoutBufferOffset, range->getBufferOffset(physAddress), size);
 

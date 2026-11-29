@@ -1,0 +1,47 @@
+[Definition]
+titleIds = 0005000010142000
+name = 3D scene resolution (HUD stays sharp)
+path = "Watch Dogs/Graphics/3D scene resolution"
+description = Reduz so a resolucao da cena 3D (alvos de 1152x656 de cor e 1152x648 de profundidade medidos nos logs), mantendo a imagem final e o HUD em 1280x720. E a forma mais barata de ganhar fps na GPU do celular sem borrar menus e textos. NAO foi testado em jogo: se aparecer artefato (borda, efeito faltando, imagem partida), use o preset Padrao. ATENCAO: nao ative junto com o pack "Resolution" nem com "Post-processing resolution" se quiser controlar cada um separadamente; os packs redefinem tamanhos e o primeiro que casar vence.
+version = 7
+
+[Default]
+$scale = 1.0
+
+[Preset]
+name = Padrao (100%)
+$scale = 1.0
+
+[Preset]
+name = 90%
+$scale = 0.9
+
+[Preset]
+name = 75%
+$scale = 0.75
+
+[Preset]
+name = 60%
+$scale = 0.6
+
+[Preset]
+name = 50%
+$scale = 0.5
+
+# --- Cena 3D em 1152x656 (cor) ---
+[TextureRedefine]
+width = 1152
+height = 656
+formats = 0x01a,0x41a,0x820,0x80e
+tileModesExcluded = 0x1
+overwriteWidth = $scale * 1152
+overwriteHeight = $scale * 656
+
+# --- Cena 3D em 1152x648 (profundidade) ---
+[TextureRedefine]
+width = 1152
+height = 648
+formats = 0x011,0x811
+tileModesExcluded = 0x1
+overwriteWidth = $scale * 1152
+overwriteHeight = $scale * 648

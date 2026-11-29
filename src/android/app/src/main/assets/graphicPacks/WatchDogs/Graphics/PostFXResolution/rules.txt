@@ -1,0 +1,61 @@
+[Definition]
+titleIds = 0005000010142000
+name = Post-processing resolution
+path = "Watch Dogs/Graphics/Post-processing resolution"
+description = Reduz so a resolucao dos buffers INTERMEDIARIOS de efeitos (meia resolucao 576x336/576x324, um quarto 288x176 e o passe 864x480), mantendo a cena 3D e o HUD em 1280x720. Alivia GPU e memoria com menos perda de nitidez que baixar a resolucao inteira. Montado a partir dos alvos de render medidos nos logs ([RT]); que esses alvos sejam bloom/desfoque/oclusao e uma INFERENCIA pelo tamanho. NAO foi testado em jogo: se aparecer artefato (efeito faltando, borda, tela preta), use o preset Padrao. ATENCAO: nao ative junto com o pack "Resolution" (os dois redefinem os mesmos tamanhos; use um ou outro).
+version = 7
+
+[Default]
+$scale = 1.0
+
+[Preset]
+name = Padrao (100%)
+$scale = 1.0
+
+[Preset]
+name = Reduzida (75%)
+$scale = 0.75
+
+[Preset]
+name = Baixa (50%)
+$scale = 0.5
+
+[Preset]
+name = Muito baixa (33%)
+$scale = 0.33
+
+# --- Meia resolucao 576x336 (cor) ---
+[TextureRedefine]
+width = 576
+height = 336
+formats = 0x01a,0x41a,0x820,0x80e
+tileModesExcluded = 0x1
+overwriteWidth = $scale * 576
+overwriteHeight = $scale * 336
+
+# --- Meia resolucao 576x324 (profundidade) ---
+[TextureRedefine]
+width = 576
+height = 324
+formats = 0x011,0x811
+tileModesExcluded = 0x1
+overwriteWidth = $scale * 576
+overwriteHeight = $scale * 324
+
+# --- Um quarto de resolucao 288x176 ---
+[TextureRedefine]
+width = 288
+height = 176
+formats = 0x01f,0x01a,0x820
+tileModesExcluded = 0x1
+overwriteWidth = $scale * 288
+overwriteHeight = $scale * 176
+
+# --- Passe intermediario 864x480 (cor e profundidade) ---
+[TextureRedefine]
+width = 864
+height = 480
+formats = 0x01a,0x011,0x811
+tileModesExcluded = 0x1
+overwriteWidth = $scale * 864
+overwriteHeight = $scale * 480

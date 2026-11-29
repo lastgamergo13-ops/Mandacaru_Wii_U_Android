@@ -822,6 +822,59 @@ static void CrashPrintGuestDetails(PPCInterpreter_t* h, siginfo_t* info)
 
 #if defined(__ANDROID__)
 namespace coreinit { void AndroidCrashDumpScheduler(PPCInterpreter_t* hCPU); void AndroidCrashDumpAllThreads(); } // coreinit_Thread.cpp
+
+#include "config/ActiveSettings.h"
+#include <filesystem>
+// ---------------------------------------------------------------------------------------------------------------------
+// Mandacaru: gancho dos asserts do emulador (ver precompiled.h). Em release, cemu_assert/cemu_assert_error/assert_dbg faziam
+// raise(SIGTRAP): no log aparecia "signal 5" sem dizer QUAL assert (parecia crash do driver Vulkan; era o assert de falta de
+// memoria do cache de buffers da GPU em LatteBufferCache). Agora:
+//   - cada assert que falha registra no log "[Assert] tipo arquivo:linha (funcao) thread" (1a vez e a cada 5000);
+//   - por padrao o assert e SUAVE (registra e o emulador continua); para voltar ao modo fatal (SIGTRAP no ponto exato, com o
+//     local gravado no relatorio de crash) crie o arquivo vazio  assert_fatal.txt  na pasta de dados do app.
+// ---------------------------------------------------------------------------------------------------------------------
+static char s_lastAssertText[384] = {};
+static std::atomic<uint32_t> s_assertTotal{0};
+
+static bool AndroidAssertHook(const char* kind, const char* file, unsigned line, const char* func)
+{
+	static std::once_flag s_once;
+	static bool s_fatal = false;
+	std::call_once(s_once, []() {
+		std::error_code ec;
+		s_fatal = std::filesystem::exists(ActiveSettings::GetUserDataPath("assert_fatal.txt"), ec);
+	});
+
+	// tira o caminho de diretorios do arquivo (mantem so o nome)
+	const char* shortFile = file ? file : "?";
+	for (const char* c = shortFile; *c; ++c)
+		if (*c == '/' || *c == '\\')
+			shortFile = c + 1;
+
+	char text[384];
+	snprintf(text, sizeof(text), "%s em %s:%u (%s) thread tid=%d", kind ? kind : "assert", shortFile, line, func ? func : "?", (int)gettid());
+	memcpy(s_lastAssertText, text, sizeof(s_lastAssertText)); // lido pelo relatorio de crash
+
+	// contagem por local (tabela pequena, sem alocacao)
+	struct Site { const char* file; unsigned line; uint32_t count; };
+	static Site s_sites[96];
+	static std::mutex s_siteMutex;
+	uint32_t count = 0;
+	{
+		std::lock_guard<std::mutex> lk(s_siteMutex);
+		for (auto& st : s_sites)
+		{
+			if (st.file == file && st.line == line) { count = ++st.count; break; }
+			if (st.file == nullptr) { st.file = file; st.line = line; count = st.count = 1; break; }
+		}
+		if (count == 0)
+			count = 1; // tabela cheia: trata como 1a vez
+	}
+	s_assertTotal.fetch_add(1);
+	if (count == 1 || (count % 5000) == 0)
+		cemuLog_log(LogType::Force, "[Assert] {} (ocorrencia #{} deste local; modo {})", text, count, s_fatal ? "FATAL" : "suave: continua");
+	return !s_fatal;
+}
 #endif
 
 void AndroidPrintCrashContext(int sig, siginfo_t* info, void* context)
@@ -840,6 +893,10 @@ void AndroidPrintCrashContext(int sig, siginfo_t* info, void* context)
 	pthread_getname_np(pthread_self(), threadName, sizeof(threadName));
 	pid_t crashingTid = gettid();
 	CrashLog_WriteLine(fmt::format("Crashing thread: tid={}  name=\"{}\"", crashingTid, threadName));
+	if (s_lastAssertText[0] != 0)
+		CrashLog_WriteLine(fmt::format("[Assert] ultimo assert registrado ({} no total): {}{}", s_assertTotal.load(), s_lastAssertText, sig == SIGTRAP ? "   <-- este e o assert que derrubou o app (modo fatal)" : ""));
+	else if (sig == SIGTRAP)
+		CrashLog_WriteLine("[Assert] SIGTRAP sem assert do emulador registrado: foi breakpoint/trap de outra origem (driver ou codigo nativo). Veja o backtrace abaixo.");
 
 	std::string watchdogStatus = AndroidGetWatchdogStatusForThread(crashingTid);
 	if (!watchdogStatus.empty())
@@ -1275,6 +1332,7 @@ static void handlerStallDump(int sig, siginfo_t* info, void* context)
 void ExceptionHandler_Init()
 {
 #if defined(__ANDROID__)
+	g_cemuAssertHook = AndroidAssertHook; // Mandacaru: asserts com arquivo:linha no log (ver precompiled.h)
 	// Run the signal handler on a separate stack. Without this, a crash caused by a stack
 	// overflow (a very real possibility with the recursive PPC recompiler / deep C++ call
 	// chains) has no stack space left to run handlerDumpingSignal at all -- the process would
