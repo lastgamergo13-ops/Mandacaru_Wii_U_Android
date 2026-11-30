@@ -275,7 +275,7 @@ static void AndroidSymbolExportThreadMain()
 			auto it = std::upper_bound(syms.begin(), syms.end(), t->addr, [](uint32 a, const Sym& s) { return a < s.addr; });
 			if (it != syms.end() && it->addr < endAddr)
 				endAddr = it->addr;
-			AndroidSymDumpCode(&codeOut, t->addr, endAddr, t->name, 1000, true);
+			AndroidSymDumpCode(&codeOut, t->addr, endAddr, t->name, 4000, true); // Mandacaru: 4000 palavras (antes 1000 cortava MergeVisibleNodes no meio)
 			dumped++;
 		}
 	}

@@ -561,3 +561,43 @@ crash.
     src/Cafe/HW/Latte/Core/LatteTexture.cpp
     src/Cafe/HW/Latte/Core/LatteThread.cpp
     src/Cafe/HW/Latte/Renderer/Vulkan/TextureReadbackVk.cpp
+
+
+19. SEM PERSONAGEM / MUNDO PRETO COM SO 3 PACKS (log_prev_20261130_103350 + screenshot "Loading...")
+--------------------------------------------------------------------------------------------------
+ a) Packs ativos nesta sessao: FPS Limit 24, 3D scene resolution 50% e Crash fix MergeVisibleNodes. O HUD
+    (CRIME DETECTED, minimapa, "Explode") aparece NORMAL: isso apoia a secao 18 (o HUD quebrado vinha da
+    combinacao de packs de resolucao). Sem [Assert]/[BufferCache]/signal nos logs.            [OBSERVADO]
+ b) POR QUE NAO APARECE O PERSONAGEM: o pack Crash fix antigo faz MergeVisibleNodesGPUVisibilityLCDMA
+    retornar na hora (li r3,0 / blr). Essa funcao monta a lista de nos visiveis que vai para a GPU;
+    sem ela o jogo nao desenha objetos do mundo nem o personagem, e a tela "Loading..." provavelmente
+    espera esse conteudo. O proprio relatorio (secao 5) ja listava isso como "efeito colateral
+    possivel". 3D scene resolution 50% tambem altera a cena 3D, mas nao explica a ausencia dos objetos.  [HIPOTESE FORTE]
+ c) CAUSA REAL DO CRASH ORIGINAL (dump [Codigo] do log da secao 5, disassemblado):          [PROVADO NO CODIGO]
+      - a funcao constroi, na pilha, um array de EXATAMENTE 21 buckets de 24 bytes
+        (li r4,21 / li r5,24 / addi r3,r1,280; percorrido com cmpwi r22,21);
+      - o laco carrega blocos de 1 KB do array de nos visiveis no Locked Cache (LCLoadDMABlocks
+        r5=32 blocos) e le entradas de 16 bytes {u16, u16 contagem, u32 INDICE DE BUCKET, u32, u32};
+      - o INDICE nunca e comparado com 21: mulli r,r,24 / add (60(r1)) / lwz 16(r) usa o valor lido
+        direto (ex.: 0x24b6ddb6 -> acesso invalido). Isto fica nos blocos finais, onde ha entradas
+        que nao pertencem ao array (o jogo base v0 nao tem a atualizacao).
+      - o codigo tem 14 pontos identicos de leitura do indice (varios trechos desenrolados do mesmo laco).
+ d) CORRECAO NOVA: pack WatchDogs/Workarounds/CrashfixV2 (patch_mergevisiblenodes_v2.asm).
+    Em cada um dos 14 pontos o lwz do indice vira "bla _caveN"; o cave refaz o lwz, faz cmplwi r,21 e,
+    se invalido, carrega no LR o endereco de "proxima entrada" (o mesmo destino do beq de contagem 0)
+    e retorna direto la: a entrada e ignorada, a funcao continua e a cena 3D recebe os nos validos.
+    cr0 e LR estao mortos nesses pontos (conferido no disassembly). NAO ligue junto com o pack
+    antigo. NAO TESTADO EM JOGO (nao ha como executar o PowerPC aqui; so o disassembly foi conferido).
+    LIMITE: o dump do log tinha so 1000 palavras (ate 0x05B6EF48); se a funcao for maior, pode haver
+    mais pontos de leitura depois disso. Por isso o dump de codigo (PPCInterpreterHLE.cpp) agora
+    pega ate 4000 palavras. Se crashar de novo em MergeVisibleNodes, ponha "0x05B6DFAC" em
+    simbolos/dump_request.txt e mande o log: os pontos restantes entram no V2.
+ e) TESTE: desligue TODOS os packs, deixe so FPS Limit e "Crash fix V2". Se o personagem e o mundo
+    aparecerem, volte a ligar os packs de desempenho UM por vez ("3D scene resolution" a 75%/90%).
+    Thermal "Severe" no screenshot: o celular esta esquentando, o que tambem derruba o FPS.
+
+ ARQUIVOS ALTERADOS NESTA RODADA
+    src/android/app/src/main/assets/graphicPacks/WatchDogs/Workarounds/CrashfixV2/rules.txt
+    src/android/app/src/main/assets/graphicPacks/WatchDogs/Workarounds/CrashfixV2/patch_mergevisiblenodes_v2.asm
+    src/android/app/src/main/assets/graphicPacks/version.txt  (v990-mandacaru8)
+    src/Cafe/HW/Espresso/Interpreter/PPCInterpreterHLE.cpp  (dump de codigo ate 4000 palavras)
