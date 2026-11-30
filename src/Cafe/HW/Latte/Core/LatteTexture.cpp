@@ -9,6 +9,8 @@
 #include "Cafe/GraphicPack/GraphicPack2.h"
 
 #include <boost/container/small_vector.hpp>
+#include <unordered_set>
+#include <mutex>
 
 struct TexMemOccupancyEntry
 {
@@ -1241,6 +1243,8 @@ LatteTexture::LatteTexture(Latte::E_DIM dim, MPTR physAddress, MPTR physMipAddre
 	this->lastWriteEventCounter = LatteTexture_getNextUpdateEventCounter();
 
 	// handle graphic pack overwrite rules
+	sint32 gpRuleMatches = 0; // Mandacaru (diagnostico): quantas regras TextureRedefine casaram nesta textura
+	std::string gpRuleTrail;
 	for (const auto& gp : GraphicPack2::GetActiveGraphicPacks())
 	{
 		for (const auto& rule : gp->GetTextureRules())
@@ -1267,6 +1271,14 @@ LatteTexture::LatteTexture(Latte::E_DIM dim, MPTR physAddress, MPTR physMipAddre
 				continue;
 			if (rule.filter_settings.inMEM1 == GraphicPack2::TextureRule::FILTER_SETTINGS::MEM1_FILTER::INSIDE && !mmuRange_MEM1.containsAddress(this->physAddress))
 				continue;
+
+			gpRuleMatches++;
+			if (gpRuleMatches <= 6)
+			{
+				if (!gpRuleTrail.empty())
+					gpRuleTrail += " -> ";
+				gpRuleTrail += gp->GetVirtualPath();
+			}
 
 			this->overwriteInfo.width = width;
 			this->overwriteInfo.height = height;
@@ -1306,6 +1318,21 @@ LatteTexture::LatteTexture(Latte::E_DIM dim, MPTR physAddress, MPTR physMipAddre
 			{
 				this->overwriteInfo.anisotropicLevel = rule.overwrite_settings.anistropic_value;
 			}
+		}
+	}
+	// Mandacaru (diagnostico): registra uma vez por combinacao a textura que foi redefinida por graphic pack. Com varios packs ativos a
+	// ULTIMA regra que casa vence (as anteriores sao sobrescritas); "CONFLITO" = mais de uma regra casou nesta textura.
+	if (gpRuleMatches > 0)
+	{
+		static std::mutex s_gpLogMutex;
+		static std::unordered_set<uint64> s_gpLogged;
+		const uint64 gpKey = ((uint64)(uint32)width << 48) ^ ((uint64)(uint32)height << 32) ^ ((uint64)(uint32)format << 16) ^ ((uint64)(uint32)tileMode << 8) ^ (uint64)(uint32)this->overwriteInfo.width * 40503ull ^ (uint64)(uint32)this->overwriteInfo.height * 9973ull;
+		std::lock_guard<std::mutex> gpLk(s_gpLogMutex);
+		if (s_gpLogged.size() < 400 && s_gpLogged.insert(gpKey).second)
+		{
+			cemuLog_log(LogType::Force, "[GP] TextureRedefine: textura {}x{} fmt={:#x} tile={} -> {}x{}{}  | {} regra(s): {}{}", width, height, (uint32)format, (uint32)tileMode,
+				this->overwriteInfo.hasResolutionOverwrite ? this->overwriteInfo.width : width, this->overwriteInfo.hasResolutionOverwrite ? this->overwriteInfo.height : height,
+				this->overwriteInfo.hasFormatOverwrite ? " (formato tambem redefinido)" : "", gpRuleMatches, gpRuleTrail, gpRuleMatches > 1 ? "   <-- CONFLITO: a ultima regra vence" : "");
 		}
 	}
 	// determine if this texture should ever be mirrored to CPU RAM

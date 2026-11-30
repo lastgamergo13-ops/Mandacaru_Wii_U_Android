@@ -1,6 +1,7 @@
 #include "Cafe/HW/Latte/Renderer/Vulkan/VulkanRenderer.h"
 #include "Cafe/HW/Latte/Renderer/Vulkan/VulkanTextureReadback.h"
 #include "Cafe/HW/Latte/Renderer/Vulkan/LatteTextureVk.h"
+#include <atomic>
 
 LatteTextureReadbackInfoVk::LatteTextureReadbackInfoVk(VkDevice device, LatteTextureView* textureView)
 	: LatteTextureReadbackInfo(textureView), m_device(device)
@@ -88,7 +89,17 @@ uint32 LatteTextureReadbackInfoVk::GetImageSize(LatteTextureView* textureView)
 	}
 	else
 	{
-		cemuLog_log(LogType::Force, "Unsupported texture readback format {:04x}", (uint32)textureView->format);
+		// Mandacaru (diagnostico): antes so o formato; agora tamanho, endereco, tile e contagem por formato (limitado para nao inundar o log).
+		// Formatos 0x31/0x431/0x33/0x433 sao BC1/BC3: a GPU modificou uma textura comprimida e a CPU leu a memoria dela depois.
+		{
+			static std::atomic<uint32> s_unsupportedReadbackCount{ 0 };
+			const uint32 n = s_unsupportedReadbackCount.fetch_add(1) + 1;
+			if (n <= 40 || (n % 500) == 0)
+			{
+				auto* bt = textureView->baseTexture;
+				cemuLog_log(LogType::Force, "[Readback] formato NAO suportado {:04x} (#{}): textura {}x{} endereco={:08x} tile={} mips={} -> a CPU vai ler a memoria SEM os dados da GPU", (uint32)textureView->format, n, bt ? bt->width : 0, bt ? bt->height : 0, bt ? (uint32)bt->physAddress : 0, bt ? (uint32)bt->tileMode : 0, bt ? bt->mipLevels : 0);
+			}
+		}
 		cemu_assert_debug(false);
 		return 0;
 	}

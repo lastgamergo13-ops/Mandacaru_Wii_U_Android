@@ -520,3 +520,44 @@ crash.
  ARQUIVOS ALTERADOS NESTA RODADA
     src/Cafe/HW/Latte/Core/LatteBufferCache.cpp
     src/Common/ExceptionHandler/ExceptionHandler_posix.cpp
+
+
+18. SEM CRASH, MAS GRAFICOS QUEBRADOS (log_prev_20261130_074116 / _075004 + screenshot do mapa)
+--------------------------------------------------------------------------------------------
+ a) O crash de reserveRange sumiu nas duas sessoes (nenhum "[Assert]", "[BufferCache]" ou "Error: signal"
+    nos logs). Isso e coerente com a correcao da secao 17.                                     [OBSERVADO]
+ b) CAUSA MAIS PROVAVEL DO VISUAL QUEBRADO: em TODOS os logs (inclusive os dos crashes) os graphic packs
+    estavam ligados JUNTOS e nos presets mais agressivos:
+        FPS Limit 20 | Performance presets EXTREMO | Post-processing half/864x480/quarter/resolution 33%
+        | Resolution 640x360 | Shadow map lights/main/secondary/quality 25% | Shadows Off | Crash fix
+    LatteTexture.cpp aplica TODAS as regras TextureRedefine de TODOS os packs na ordem de ativacao e a
+    ULTIMA que casa sobrescreve as anteriores (nao ha "break"). O pack Resolution 640x360 tambem
+    redefine a imagem final/HUD 1280x720 (formatos 0x011,0x811,0x820,0x01a,0x41a) para 640x360, e os
+    packs de pos-processamento redefinem os mesmos tamanhos 576x336, 288x176 e 864x480 varias vezes
+    (Post-processing resolution + half + quarter + 864 + Performance + Resolution).
+    O mapa mundial (HUD/Scaleform) e desenhado nesses alvos: texto vira "N N N N", icones deslocados e
+    telas sobrepostas sao compativeis com alvo de HUD em tamanho diferente do esperado pelo jogo.
+    NAO PROVADO: nenhum log traz uma sessao sem esses packs para comparar.                    [HIPOTESE FORTE]
+    TESTE: abra o jogo so com FPS Limit + Crash fix MergeVisibleNodes (todo o resto desligado). Se o
+    HUD/mapa ficar normal, ligue UM pack por vez (Performance Leve, depois Resolution 960x540...).
+    Evite o Resolution abaixo de 1280x720 (ele mexe no HUD); para ganhar fps prefira o pack
+    "3D scene resolution" (so a cena 3D) e nao ligue junto com outro que redefina os mesmos tamanhos.
+ c) Os dois logs mostram "Unsupported texture readback format 0031/0431/0033/0433" 273 vezes (BC1/BC3,
+    texturas LINEAR_ALIGNED que a GPU modificou e a CPU le depois). O codigo e igual ao Cemu original
+    (so nao existe readback de BC), entao NAO foi apontado como causa; fica como segunda suspeita
+    caso o HUD continue quebrado sem os packs.                                                  [SUSPEITA]
+ d) LOG: o log.txt da sessao atual so cresce depois que o jogo roda; a sessao anterior vira
+    log_prev_AAAAMMDD_HHMMSS.txt na abertura seguinte. Por isso o log.txt "normal" aparece quase vazio
+    logo depois de reabrir o app e o conteudo da ultima sessao esta no log_prev mais recente.
+    NOVOS LOGS desta rodada (para o proximo teste):
+      "[GP] AVISO: N packs redefinem texturas WxH: A | B | C" na ativacao dos packs, mais
+      "[GP] N pack(s) ativo(s), M tamanho(s) de textura com conflito" (LatteThread.cpp);
+      "[GP] TextureRedefine: textura WxH fmt=0x.. tile=N -> W'xH' | n regra(s): packs  <-- CONFLITO"
+      uma vez por combinacao (LatteTexture.cpp, ate 400 linhas);
+      "[Readback] formato NAO suportado XXXX (#n): textura WxH endereco=.. tile=.. mips=.." (ate 40 +
+      1 a cada 500) em TextureReadbackVk.cpp.
+
+ ARQUIVOS ALTERADOS NESTA RODADA (so log/diagnostico, sem mudar comportamento)
+    src/Cafe/HW/Latte/Core/LatteTexture.cpp
+    src/Cafe/HW/Latte/Core/LatteThread.cpp
+    src/Cafe/HW/Latte/Renderer/Vulkan/TextureReadbackVk.cpp

@@ -217,6 +217,36 @@ int Latte_ThreadEntry()
 			}
 		}
 	}
+	// Mandacaru (diagnostico): varios packs redefinindo o MESMO tamanho de textura. A ultima regra que casa vence (ver LatteTexture.cpp),
+	// entao combinar packs de resolucao/sombra/pos-processamento pode dar graficos quebrados. Registra cada tamanho com mais de um pack.
+	{
+		std::map<std::pair<sint32, sint32>, std::vector<std::string>> redefinedBySize;
+		for (auto& pack : GraphicPack2::GetActiveGraphicPacks())
+		{
+			for (auto& rule : pack->GetTextureRules())
+			{
+				if (rule.filter_settings.width <= 0 || rule.filter_settings.height <= 0)
+					continue;
+				if (rule.overwrite_settings.width < 0 && rule.overwrite_settings.height < 0)
+					continue;
+				auto& packs = redefinedBySize[{ rule.filter_settings.width, rule.filter_settings.height }];
+				if (std::find(packs.begin(), packs.end(), pack->GetVirtualPath()) == packs.end())
+					packs.push_back(pack->GetVirtualPath());
+			}
+		}
+		uint32 conflictCount = 0;
+		for (auto& [size, packs] : redefinedBySize)
+		{
+			if (packs.size() < 2)
+				continue;
+			conflictCount++;
+			std::string names;
+			for (auto& n : packs)
+				names += (names.empty() ? "" : " | ") + n;
+			cemuLog_log(LogType::Force, "[GP] AVISO: {} packs redefinem texturas {}x{}: {}  (so a ULTIMA regra que casa vale; use um pack por tamanho)", packs.size(), size.first, size.second, names);
+		}
+		cemuLog_log(LogType::Force, "[GP] {} pack(s) ativo(s), {} tamanho(s) de textura com conflito entre packs", GraphicPack2::GetActiveGraphicPacks().size(), conflictCount);
+	}
 	// load disk shader cache
 #if defined(__ANDROID__)
 	Watchdog_SetThreadStatus("GPU thread - loading disk shader cache");
