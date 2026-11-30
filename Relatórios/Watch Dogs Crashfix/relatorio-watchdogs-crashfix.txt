@@ -479,3 +479,44 @@ crash.
     src/Common/ExceptionHandler/ExceptionHandler_posix.cpp
     src/android/app/src/main/assets/graphicPacks/version.txt
     src/android/app/src/main/assets/graphicPacks/WatchDogs/Graphics/<todos os packs novos>
+
+
+17. LOGS DO S20 FE (log_crash.txt e log_s20fe_jogo_crash_prev_20261130_053406.txt)
+-------------------------------------------------------------------------------
+ a) log_crash.txt: SIGSEGV (fault 0x7a4dd7c120) na LatteThread, frame 5761, backtrace
+        libCemuAndroid.so (funcao interna do cache de buffers) <- LatteBufferCache_reserveRange+0x318
+        <- LatteStreamout_FinishDrawcall+0xbc <- draw_execute_first <- LatteCP_processCommandBuffer
+    Ou seja: bug do EMULADOR, nao do driver Turnip. Registradores: x26=0x19e76c00 (endereco PPC
+    pedido), x27=0x3000 (tamanho).                                                          [PROVADO]
+ b) Padrao nos DOIS logs (22 ocorrencias no S20 FE): "[BufferCache] RemoveRange: range X-X nao esta
+    na arvore (achado: X-Y)". O no pedido tem rangeBegin == rangeEnd (TAMANHO ZERO) e a arvore tem
+    outro no, real, na mesma chave X. Mecanismo provavel: LatteBufferCache_reserveRange recebe
+    size == 0 em endereco alinhado -> cria no de tamanho zero -> a consulta de sobreposicao nunca
+    o acha (intervalo vazio) -> um pedido maior no mesmo endereco cria um segundo no com a MESMA
+    chave -> arvore inconsistente (RemoveRange acha o no errado) -> no velho/duplicado ->
+    SIGSEGV depois. O assert do Poco F5 Pro (LatteBufferCache.cpp:97) era o mesmo problema.  [FORTE INDICIO, nao provado
+    que size==0 e a unica origem; no log_crash.txt tambem aparece um no com rangeEnd=0x00000076, que parece memoria liberada]
+ c) CORRECAO (LatteBufferCache.cpp): nova LatteBufferCache_normalizeRequestSize() usada em
+    reserveRange e em retrieveDataInCache: size 0 vira 1; (endereco+tamanho) que estoura 32 bits
+    e limitado; pedido > metade do heap e limitado (ja existia). Assim nunca nasce no de tamanho
+    zero e o tamanho usado na sincronizacao e o mesmo do no. O RemoveRange que ignora ausencia
+    (secao 16) continua como rede de seguranca.
+ d) QUARENTENA ERRADA (ExceptionHandler_posix.cpp): o relatorio do log_crash.txt diz "o crash do
+    driver foi DURANTE UM DESENHO ... pipeline gravado em vk_quarantine.txt", mas o crash foi no
+    emulador. Isso gravava um pipeline inocente que era PULADO na abertura seguinte (desenhos
+    faltando; pode contribuir para a tela de carregamento nao sumir). Agora so grava quando o pc
+    do crash NAO esta em libCemuAndroid.so (e nao e SIGTRAP de assert do emulador).
+    ACAO NO APARELHO: apague vk_quarantine.txt da pasta de dados do app (as execucoes anteriores
+    podem ter gravado pipelines inocentes).
+ e) log_s20fe_..._prev_20261130_053406.txt NAO tem bloco de crash: termina no meio do log, sem
+    sinal, as 05:34:06. O ultimo [Stats]: temperatura CPU 78-81 C, RAM livre ~813 MB, swap
+    2658/6143 MB, RSS 1,7 GB, compilePl/vkShaderComp a 95% de CPU. Compativel com o Android
+    matando o app (memoria/termica); sem sinal nao ha backtrace.                              [HIPOTESE]
+ f) Screenshot: "Loading..." com a barra ~70% e FPS 5,50, Thermal Moderate, RAM 1229 MB: o jogo
+    continua rodando (HUD "Explode" visivel por tras), a tela de carregamento nao some. Pode ser o
+    jogo esperando um pipeline/asset pulado (quarentena errada, item d) ou a GPU lenta (fps 5).
+    NAO provado.
+
+ ARQUIVOS ALTERADOS NESTA RODADA
+    src/Cafe/HW/Latte/Core/LatteBufferCache.cpp
+    src/Common/ExceptionHandler/ExceptionHandler_posix.cpp

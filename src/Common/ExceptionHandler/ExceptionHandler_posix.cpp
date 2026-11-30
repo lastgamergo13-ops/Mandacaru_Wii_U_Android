@@ -946,7 +946,27 @@ void AndroidPrintCrashContext(int sig, siginfo_t* info, void* context)
 	// desenhos, e a quarentena antiga so cobria crash dentro de vkCreateGraphicsPipelines. Grava o pipeline do ultimo desenho em
 	// vk_quarantine.txt (mesmo formato); na proxima abertura ele e PULADO (o jogo pode perder o objeto desse pipeline, mas nao cai).
 	// So open/write/close com buffer na pilha.
-	if (CrashCrumb::g_text && strncmp(CrashCrumb::g_text, "Latte draw", 10) == 0 && CrashCrumb::g_quarantinePath[0] != 0)
+	// Mandacaru: so quarentena se o crash foi no DRIVER. Nos logs (S20 FE) o SIGSEGV foi em LatteBufferCache_reserveRange (codigo do
+	// emulador) com a migalha "Latte draw", e a quarentena gravava um pipeline inocente em vk_quarantine.txt: na abertura seguinte esse
+	// pipeline era pulado (desenhos faltando, tela de carregamento sem sumir). Agora: pc dentro de libCemuAndroid.so (ou SIGTRAP de assert
+	// do emulador) = bug do emulador, nao grava nada.
+	bool crashInEmulatorCode = false;
+	{
+#if defined(__aarch64__)
+		if (context)
+		{
+			Dl_info pcInfo{};
+			void* crashPc = (void*)((ucontext_t*)context)->uc_mcontext.pc;
+			if (dladdr(crashPc, &pcInfo) && pcInfo.dli_fname && strstr(pcInfo.dli_fname, "libCemuAndroid.so"))
+				crashInEmulatorCode = true;
+		}
+#endif
+		if (sig == SIGTRAP && s_lastAssertText[0] != 0)
+			crashInEmulatorCode = true;
+	}
+	if (crashInEmulatorCode && CrashCrumb::g_text && strncmp(CrashCrumb::g_text, "Latte draw", 10) == 0)
+		CrashLog_WriteLine("[Quarentena] NAO gravada: o crash foi no codigo do emulador (pc em libCemuAndroid.so ou assert), nao no driver Vulkan. Se vk_quarantine.txt ja existe de execucoes anteriores, apague-o: pode conter pipelines inocentes.");
+	if (!crashInEmulatorCode && CrashCrumb::g_text && strncmp(CrashCrumb::g_text, "Latte draw", 10) == 0 && CrashCrumb::g_quarantinePath[0] != 0)
 	{
 		unsigned long long drawVs = 0, drawPs = 0;
 		if (AndroidVkDrawRing_Last(drawVs, drawPs) && (drawVs != 0 || drawPs != 0))

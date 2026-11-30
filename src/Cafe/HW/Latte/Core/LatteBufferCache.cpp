@@ -1588,23 +1588,37 @@ void LatteBufferCache_removeSingleNodeFromTree(BufferCacheNode* node)
 	g_gpuBufferCache.RemoveRange(node->GetRangeBegin(), node->GetRangeEnd());
 }
 
+// Mandacaru: normaliza o tamanho pedido ao cache de buffers. Usado por reserveRange E por quem usa o tamanho depois (retrieveDataInCache),
+// para que o no e o tamanho usado na sincronizacao sejam sempre os mesmos.
+//  1) size == 0 -> 1. Um pedido de tamanho 0 em endereco alinhado criava um no de TAMANHO ZERO (rangeBegin == rangeEnd). A consulta de
+//     sobreposicao nunca acha esse no (intervalo vazio), entao um pedido maior no mesmo endereco criava outro no com a MESMA chave na
+//     arvore. Resultado nos logs do S20 FE / Poco F5 Pro: "RemoveRange: range X-X nao esta na arvore (achado: X-Y)" repetido e, depois,
+//     no velho/duplicado na arvore -> SIGSEGV em LatteBufferCache_reserveRange (log_crash.txt).
+//  2) tamanho que faria (endereco+tamanho) estourar 32 bits e gerar rangeEnd < rangeStart.
+//  3) pedido maior que metade do heap (nunca cabe; antes derrubava com assert de falta de memoria).
+static uint32 LatteBufferCache_normalizeRequestSize(MPTR physAddress, uint32 size)
+{
+	if (size == 0)
+		size = 1;
+	if (physAddress < 0xFFFFFC00u && (uint64)physAddress + size > 0xFFFFFC00ull)
+		size = 0xFFFFFC00u - physAddress;
+	uint32 heapSizeLimit = 0, unusedA = 0, unusedB = 0;
+	g_gpuBufferHeap->getStats(heapSizeLimit, unusedA, unusedB);
+	const uint32 maxRequest = (heapSizeLimit / 2) & ~CACHE_PAGE_SIZE_M1;
+	if (maxRequest != 0 && size > maxRequest)
+	{
+		static uint32 s_clampLogCount = 0;
+		if (s_clampLogCount < 50 || (s_clampLogCount % 1000) == 0)
+			cemuLog_log(LogType::Force, "[BufferCache] pedido de range GIGANTE limitado: endereco {:08x} tamanho {} KB -> {} KB (heap {} KB). Provavel dado invalido do jogo (indices/tamanho de buffer).", physAddress, size / 1024, maxRequest / 1024, heapSizeLimit / 1024);
+		s_clampLogCount++;
+		size = maxRequest;
+	}
+	return size;
+}
+
 BufferCacheNode* LatteBufferCache_reserveRange(MPTR physAddress, uint32 size)
 {
-	// Mandacaru: um pedido maior que ~metade do heap nunca cabe (indices/tamanho lixo do jogo viram ranges de centenas de MB e
-	// derrubavam o app com SIGTRAP). Limita e registra uma vez por tamanho, com o endereco e o tamanho original.
-	{
-		uint32 heapSizeLimit = 0, unusedA = 0, unusedB = 0;
-		g_gpuBufferHeap->getStats(heapSizeLimit, unusedA, unusedB);
-		const uint32 maxRequest = (heapSizeLimit / 2) & ~CACHE_PAGE_SIZE_M1;
-		if (maxRequest != 0 && size > maxRequest)
-		{
-			static uint32 s_clampLogCount = 0;
-			if (s_clampLogCount < 50 || (s_clampLogCount % 1000) == 0)
-				cemuLog_log(LogType::Force, "[BufferCache] pedido de range GIGANTE limitado: endereco {:08x} tamanho {} KB -> {} KB (heap {} KB). Provavel dado invalido do jogo (indices/tamanho de buffer).", physAddress, size / 1024, maxRequest / 1024, heapSizeLimit / 1024);
-			s_clampLogCount++;
-			size = maxRequest;
-		}
-	}
+	size = LatteBufferCache_normalizeRequestSize(physAddress, size);
 	MPTR rangeStart = physAddress - (physAddress % CACHE_PAGE_SIZE);
 	MPTR rangeEnd = (physAddress + size + CACHE_PAGE_SIZE_M1) & ~CACHE_PAGE_SIZE_M1;
 
@@ -1635,6 +1649,7 @@ BufferCacheNode* LatteBufferCache_reserveRange(MPTR physAddress, uint32 size)
 
 uint32 LatteBufferCache_retrieveDataInCache(MPTR physAddress, uint32 size)
 {
+	size = LatteBufferCache_normalizeRequestSize(physAddress, size); // Mandacaru: mesmo tamanho para o no e para a sincronizacao abaixo
 	auto range = LatteBufferCache_reserveRange(physAddress, size);
 	range->flagInUse();
 
