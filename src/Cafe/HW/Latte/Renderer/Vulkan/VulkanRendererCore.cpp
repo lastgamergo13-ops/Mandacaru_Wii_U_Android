@@ -266,8 +266,17 @@ PipelineInfo* VulkanRenderer::draw_createGraphicsPipeline(uint32 indexCount)
 	else
 	{
 		// synchronous compilation
+#if defined(__ANDROID__)
+		// Mandacaru: nao bloqueia a thread da GPU esperando o mutex de criacao de pipelines (segurado por threads assincronas por ate ~18 s
+		// no Adreno). Se estiver ocupado, enfileira a compilacao assincrona e este desenho e pulado ate o pipeline ficar pronto.
+		if (pipelineCompiler->Compile(true, true, true, true) == false)
+			PipelineCompiler::CompileThreadPool_QueueCompilation(pipelineCompiler);
+		else
+			delete pipelineCompiler;
+#else
 		pipelineCompiler->Compile(true, true, true);
 		delete pipelineCompiler;
+#endif
 	}
 
 	return pipelineInfo;

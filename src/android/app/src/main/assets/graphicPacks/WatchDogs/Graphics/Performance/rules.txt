@@ -1,0 +1,123 @@
+[Definition]
+titleIds = 0005000010142000
+name = Performance presets (scene + post-FX + shadows)
+path = "Watch Dogs/Graphics/Performance presets"
+description = Atalho de desempenho: um preset aplica DE UMA VEZ cena 3D, pos-processamento e sombras reduzidos. Leve = cena 90%, pos 75%, sombra 75%. Medio = cena 75%, pos 50%, sombra 50%. Agressivo = cena 60%, pos 50%, sombra 25%. Extremo = cena 50%, pos 33%, sombra 25%. Pensado para celulares com GPU Adreno. NAO foi testado em jogo; a identificacao do alvo e uma INFERENCIA pelo tamanho/formato medido nos logs ([RT]). Se aparecer artefato (efeito faltando, borda, tela preta), use o preset Padrao. Nao ative junto com outro pack que redefina o mesmo tamanho (Resolution, Shadow Quality, 3D scene resolution, Post-processing resolution e Performance): use so um por alvo.
+version = 7
+
+[Default]
+$scene = 1.0
+$post = 1.0
+$shadow = 1280
+
+[Preset]
+name = Padrao (original)
+$scene = 1.0
+$post = 1.0
+$shadow = 1280
+
+[Preset]
+name = Leve
+$scene = 0.9
+$post = 0.75
+$shadow = 960
+
+[Preset]
+name = Medio
+$scene = 0.75
+$post = 0.5
+$shadow = 640
+
+[Preset]
+name = Agressivo
+$scene = 0.6
+$post = 0.5
+$shadow = 320
+
+[Preset]
+name = Extremo
+$scene = 0.5
+$post = 0.33
+$shadow = 320
+
+# --- Cena 3D 1152x656 (cor) ---
+[TextureRedefine]
+width = 1152
+height = 656
+formats = 0x01a,0x41a,0x820,0x80e
+tileModesExcluded = 0x1
+overwriteWidth = $scene * 1152
+overwriteHeight = $scene * 656
+
+# --- Cena 3D 1152x648 (profundidade) ---
+[TextureRedefine]
+width = 1152
+height = 648
+formats = 0x011,0x811
+tileModesExcluded = 0x1
+overwriteWidth = $scene * 1152
+overwriteHeight = $scene * 648
+
+# --- Pos-proc. 576x336 ---
+[TextureRedefine]
+width = 576
+height = 336
+formats = 0x01a,0x41a,0x820,0x80e
+tileModesExcluded = 0x1
+overwriteWidth = $post * 576
+overwriteHeight = $post * 336
+
+# --- Pos-proc. 576x324 ---
+[TextureRedefine]
+width = 576
+height = 324
+formats = 0x011,0x811
+tileModesExcluded = 0x1
+overwriteWidth = $post * 576
+overwriteHeight = $post * 324
+
+# --- Pos-proc. 288x176 ---
+[TextureRedefine]
+width = 288
+height = 176
+formats = 0x01f,0x01a,0x820
+tileModesExcluded = 0x1
+overwriteWidth = $post * 288
+overwriteHeight = $post * 176
+
+# --- Pos-proc. 864x480 ---
+[TextureRedefine]
+width = 864
+height = 480
+formats = 0x01a,0x011,0x811
+tileModesExcluded = 0x1
+overwriteWidth = $post * 864
+overwriteHeight = $post * 480
+
+# --- Sombra 1280x1280 ---
+[TextureRedefine]
+width = 1280
+height = 1280
+formats = 0x011,0x811
+tileModesExcluded = 0x1
+overwriteWidth = $shadow
+overwriteHeight = $shadow
+
+# --- Sombra 720x720 ---
+[TextureRedefine]
+width = 720
+height = 720
+formats = 0x011,0x811
+tileModesExcluded = 0x1
+overwriteWidth = ($shadow/1280) * 720
+overwriteHeight = ($shadow/1280) * 720
+
+# --- Sombra 256x256 ---
+[TextureRedefine]
+width = 256
+height = 256
+formats = 0x011,0x811
+tileModesExcluded = 0x1
+overwriteWidth = ($shadow/1280) * 256
+overwriteHeight = ($shadow/1280) * 256
+

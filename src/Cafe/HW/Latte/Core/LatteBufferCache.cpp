@@ -93,8 +93,16 @@ public:
 	void RemoveRange(TRangeType rangeBegin, TRangeType rangeEnd)
 	{
 		ValueNode* valueNode = FindFloorValueNode(rangeBegin);
-		cemu_assert(valueNode);
-		cemu_assert(valueNode->rangeBegin == rangeBegin && valueNode->rangeEnd == rangeEnd);
+		// Mandacaru: antes eram cemu_assert (SIGTRAP; no modo suave continuava e REMOVIA UM NO ERRADO da arvore). Se o range exato nao esta na
+		// arvore (ja foi removido), nao ha o que remover: registra e sai sem tocar em nenhum outro no. (log do Poco F5 Pro: LatteBufferCache.cpp:97)
+		if (!valueNode || valueNode->rangeBegin != rangeBegin || valueNode->rangeEnd != rangeEnd)
+		{
+			static uint32 s_removeMissCount = 0;
+			if (s_removeMissCount < 20 || (s_removeMissCount % 1000) == 0)
+				cemuLog_log(LogType::Force, "[BufferCache] RemoveRange: range {:08x}-{:08x} nao esta na arvore (achado: {}); remocao ignorada (#{})", (uint32)rangeBegin, (uint32)rangeEnd, valueNode ? fmt::format("{:08x}-{:08x}", (uint32)valueNode->rangeBegin, (uint32)valueNode->rangeEnd) : std::string("nenhum"), s_removeMissCount);
+			s_removeMissCount++;
+			return;
+		}
 		TreeNode* parentNode = &m_treeNodes[valueNode->parentNodeIndex];
 		sint32 parentSlot = valueNode->parentSlot;
 		// remove value from parent

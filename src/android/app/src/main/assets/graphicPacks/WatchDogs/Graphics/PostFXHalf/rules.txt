@@ -1,0 +1,44 @@
+[Definition]
+titleIds = 0005000010142000
+name = Post-processing - half res (576x336)
+path = "Watch Dogs/Graphics/Post-processing half res"
+description = Reduz so os buffers de MEIA resolucao (576x336 de cor e 576x324 de profundidade). NAO foi testado em jogo; a identificacao do alvo e uma INFERENCIA pelo tamanho/formato medido nos logs ([RT]). Se aparecer artefato (efeito faltando, borda, tela preta), use o preset Padrao. Nao ative junto com outro pack que redefina o mesmo tamanho (Resolution, Shadow Quality, 3D scene resolution, Post-processing resolution e Performance): use so um por alvo.
+version = 7
+
+[Default]
+$scale = 1.0
+
+[Preset]
+name = Padrao (100%)
+$scale = 1.0
+
+[Preset]
+name = Reduzida (75%)
+$scale = 0.75
+
+[Preset]
+name = Baixa (50%)
+$scale = 0.5
+
+[Preset]
+name = Muito baixa (33%)
+$scale = 0.33
+
+# --- Cor 576x336 ---
+[TextureRedefine]
+width = 576
+height = 336
+formats = 0x01a,0x41a,0x820,0x80e
+tileModesExcluded = 0x1
+overwriteWidth = $scale * 576
+overwriteHeight = $scale * 336
+
+# --- Profundidade 576x324 ---
+[TextureRedefine]
+width = 576
+height = 324
+formats = 0x011,0x811
+tileModesExcluded = 0x1
+overwriteWidth = $scale * 576
+overwriteHeight = $scale * 324
+

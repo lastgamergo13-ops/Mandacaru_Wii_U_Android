@@ -1,0 +1,35 @@
+[Definition]
+titleIds = 0005000010142000
+name = Shadow map - secondary (720x720)
+path = "Watch Dogs/Graphics/Shadow map secondary"
+description = Reduz so o mapa de sombra SECUNDARIO (alvo de profundidade quadrado 720x720). NAO foi testado em jogo; a identificacao do alvo e uma INFERENCIA pelo tamanho/formato medido nos logs ([RT]). Se aparecer artefato (efeito faltando, borda, tela preta), use o preset Padrao. Nao ative junto com outro pack que redefina o mesmo tamanho (Resolution, Shadow Quality, 3D scene resolution, Post-processing resolution e Performance): use so um por alvo.
+version = 7
+
+[Default]
+$size = 720
+
+[Preset]
+name = Padrao (original)
+$size = 720
+
+[Preset]
+name = Media (75%%)
+$size = 540
+
+[Preset]
+name = Baixa (50%%)
+$size = 360
+
+[Preset]
+name = Muito baixa (25%%)
+$size = 180
+
+# --- Mapa de sombra 720x720 ---
+[TextureRedefine]
+width = 720
+height = 720
+formats = 0x011,0x811
+tileModesExcluded = 0x1
+overwriteWidth = $size
+overwriteHeight = $size
+

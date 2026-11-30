@@ -18,6 +18,10 @@
 #include "HW/Latte/Renderer/RendererCore.h"
 #include <chrono>
 #include <mutex>
+#if defined(__ANDROID__)
+#include <sys/resource.h>
+#include <unistd.h>
+#endif
 #include <array>
 #include <unordered_map>
 
@@ -938,7 +942,7 @@ bool PipelineCompiler::InitFromCurrentGPUState(PipelineInfo* pipelineInfo, const
 	return true;
 }
 
-bool PipelineCompiler::Compile(bool forceCompile, bool isRenderThread, bool showInOverlay)
+bool PipelineCompiler::Compile(bool forceCompile, bool isRenderThread, bool showInOverlay, bool nonBlockingCreate)
 {
 	VulkanRenderer* vkRenderer = VulkanRenderer::GetInstance();
 
@@ -1057,7 +1061,10 @@ bool PipelineCompiler::Compile(bool forceCompile, bool isRenderThread, bool show
 		// 0,28 fps. Se o mutex estiver ocupado, devolvemos "precisa compilar" (false), o mesmo resultado de um pipeline ainda nao compilado: o
 		// chamador enfileira a compilacao assincrona e pula este desenho ate ela terminar.
 		std::unique_lock<std::mutex> createLock(g_vkCreatePipelineMutex, std::defer_lock);
-		if (!forceCompile && isRenderThread)
+		// Mandacaru: o desenho "essencial" (compilacao sincrona na thread da GPU, forceCompile=true) tambem usa nonBlockingCreate: no log do
+		// Poco F5 Pro a GPU ficou parada >9 s em mutex::lock() aqui porque uma thread assincrona segurava o mutex (pipeline de 17,9 s) e a
+		// tela de carregamento nunca sumia. Se ocupado, devolve false e o chamador enfileira a compilacao assincrona (o desenho e pulado).
+		if ((!forceCompile && isRenderThread) || nonBlockingCreate)
 		{
 			if (!createLock.try_lock())
 				return false;
@@ -1170,6 +1177,9 @@ static void compilePipeline_thread(sint32 threadIndex)
 	SetThreadName("compilePl");
 #if defined(__ANDROID__)
 	AndroidCpu::AllowAllCores(); // thread auxiliar: pode usar todos os nucleos
+	// Mandacaru: prioridade um pouco menor (nice 5). No log do Poco F5 Pro os 2 compilePl + 2 vkShaderComp ficavam a 85-97% de CPU e
+	// disputavam os nucleos com as threads OSSched (PPC emulado) e a LatteThread; assim o jogo/emulacao tem preferencia sobre a compilacao.
+	setpriority(PRIO_PROCESS, (id_t)gettid(), 5);
 #endif
 #ifdef _WIN32
 	// to avoid starving the main cpu and render threads the pipeline compile threads run at lower priority

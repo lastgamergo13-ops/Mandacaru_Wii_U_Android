@@ -1,5 +1,9 @@
 #if defined(__ANDROID__)
 #include "Common/AndroidCpuAffinity.h"
+#if defined(__ANDROID__)
+#include <sys/resource.h>
+#include <unistd.h>
+#endif
 #endif
 #include "Cafe/HW/Latte/Renderer/Vulkan/RendererShaderVk.h"
 #include "Cafe/HW/Latte/Renderer/Vulkan/VulkanAPI.h"
@@ -162,6 +166,7 @@ public:
 		SetThreadName("vkShaderComp");
 #if defined(__ANDROID__)
 	AndroidCpu::AllowAllCores(); // thread auxiliar: pode usar todos os nucleos
+	setpriority(PRIO_PROCESS, (id_t)gettid(), 5); // Mandacaru: cede CPU as threads do jogo (ver compilePl)
 #endif
 		while (m_threadsActive.load(std::memory_order::relaxed))
 		{

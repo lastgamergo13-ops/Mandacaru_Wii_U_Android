@@ -89,6 +89,6 @@ public:
 	VkPipelineDynamicStateCreateInfo dynamicState = {};
 
 	// returns true if the shader was compiled (even if errors occurred)
-	bool Compile(bool forceCompile, bool isRenderThread, bool showInOverlay);
+	bool Compile(bool forceCompile, bool isRenderThread, bool showInOverlay, bool nonBlockingCreate = false); // Mandacaru: nonBlockingCreate = nunca espera o mutex global de criacao (devolve false se ocupado)
 
 };

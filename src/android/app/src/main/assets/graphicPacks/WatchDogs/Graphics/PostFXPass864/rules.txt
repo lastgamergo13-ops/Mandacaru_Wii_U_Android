@@ -1,0 +1,44 @@
+[Definition]
+titleIds = 0005000010142000
+name = Post-processing - 864x480 pass
+path = "Watch Dogs/Graphics/Post-processing 864x480 pass"
+description = Reduz so o passe intermediario de 864x480 (cor e profundidade). NAO foi testado em jogo; a identificacao do alvo e uma INFERENCIA pelo tamanho/formato medido nos logs ([RT]). Se aparecer artefato (efeito faltando, borda, tela preta), use o preset Padrao. Nao ative junto com outro pack que redefina o mesmo tamanho (Resolution, Shadow Quality, 3D scene resolution, Post-processing resolution e Performance): use so um por alvo.
+version = 7
+
+[Default]
+$scale = 1.0
+
+[Preset]
+name = Padrao (100%)
+$scale = 1.0
+
+[Preset]
+name = Reduzida (75%)
+$scale = 0.75
+
+[Preset]
+name = Baixa (50%)
+$scale = 0.5
+
+[Preset]
+name = Muito baixa (33%)
+$scale = 0.33
+
+# --- Cor 864x480 ---
+[TextureRedefine]
+width = 864
+height = 480
+formats = 0x01a
+tileModesExcluded = 0x1
+overwriteWidth = $scale * 864
+overwriteHeight = $scale * 480
+
+# --- Profundidade 864x480 ---
+[TextureRedefine]
+width = 864
+height = 480
+formats = 0x011,0x811
+tileModesExcluded = 0x1
+overwriteWidth = $scale * 864
+overwriteHeight = $scale * 480
+

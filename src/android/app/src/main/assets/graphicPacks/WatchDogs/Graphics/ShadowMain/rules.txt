@@ -1,0 +1,35 @@
+[Definition]
+titleIds = 0005000010142000
+name = Shadow map - main (1280x1280)
+path = "Watch Dogs/Graphics/Shadow map main"
+description = Reduz so o mapa de sombra PRINCIPAL (alvo de profundidade quadrado 1280x1280, provavel sombra do sol/cascata). Deixa os demais mapas de sombra intactos. NAO foi testado em jogo; a identificacao do alvo e uma INFERENCIA pelo tamanho/formato medido nos logs ([RT]). Se aparecer artefato (efeito faltando, borda, tela preta), use o preset Padrao. Nao ative junto com outro pack que redefina o mesmo tamanho (Resolution, Shadow Quality, 3D scene resolution, Post-processing resolution e Performance): use so um por alvo.
+version = 7
+
+[Default]
+$size = 1280
+
+[Preset]
+name = Padrao (original)
+$size = 1280
+
+[Preset]
+name = Media (75%%)
+$size = 960
+
+[Preset]
+name = Baixa (50%%)
+$size = 640
+
+[Preset]
+name = Muito baixa (25%%)
+$size = 320
+
+# --- Mapa de sombra principal 1280x1280 ---
+[TextureRedefine]
+width = 1280
+height = 1280
+formats = 0x011,0x811
+tileModesExcluded = 0x1
+overwriteWidth = $size
+overwriteHeight = $size
+

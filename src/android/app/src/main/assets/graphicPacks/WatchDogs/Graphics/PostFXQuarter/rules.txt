@@ -1,0 +1,35 @@
+[Definition]
+titleIds = 0005000010142000
+name = Post-processing - quarter res (288x176)
+path = "Watch Dogs/Graphics/Post-processing quarter res"
+description = Reduz so os buffers de UM QUARTO de resolucao (288x176). NAO foi testado em jogo; a identificacao do alvo e uma INFERENCIA pelo tamanho/formato medido nos logs ([RT]). Se aparecer artefato (efeito faltando, borda, tela preta), use o preset Padrao. Nao ative junto com outro pack que redefina o mesmo tamanho (Resolution, Shadow Quality, 3D scene resolution, Post-processing resolution e Performance): use so um por alvo.
+version = 7
+
+[Default]
+$scale = 1.0
+
+[Preset]
+name = Padrao (100%)
+$scale = 1.0
+
+[Preset]
+name = Reduzida (75%)
+$scale = 0.75
+
+[Preset]
+name = Baixa (50%)
+$scale = 0.5
+
+[Preset]
+name = Muito baixa (33%)
+$scale = 0.33
+
+# --- Cor 288x176 ---
+[TextureRedefine]
+width = 288
+height = 176
+formats = 0x01f,0x01a,0x820
+tileModesExcluded = 0x1
+overwriteWidth = $scale * 288
+overwriteHeight = $scale * 176
+

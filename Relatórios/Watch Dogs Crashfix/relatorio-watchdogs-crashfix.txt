@@ -432,3 +432,50 @@ crash.
     src/android/app/src/main/assets/graphicPacks/WatchDogs/Graphics/PostFXResolution/rules.txt
     src/android/app/src/main/assets/graphicPacks/WatchDogs/Graphics/SceneResolution/rules.txt
     Relatórios/Watch Dogs Crashfix/relatorio-watchdogs-crashfix.txt
+
+
+16. LOG DO POCO F5 PRO (Snapdragon 8+ Gen 1, 11 GB, Turnip v27.0.0-R3): CONGELOU E A TELA DE CARREGAMENTO NAO SOME
+--------------------------------------------------------------------------------------------------------------
+ a) O gancho de assert da secao 15 FUNCIONOU: o log mostra
+        [Assert] cemu_assert em LatteBufferCache.cpp:97 (RemoveRange) ... modo suave: continua
+    Era o assert de que o range exato existe na arvore (RemoveRange). No modo suave o codigo seguia e
+    removia um no ERRADO da arvore. CORRIGIDO: RemoveRange agora sai sem remover nada quando o range nao
+    esta na arvore e loga "[BufferCache] RemoveRange: ... remocao ignorada".               [PROVADO o assert / HIPOTESE a origem]
+ b) O CONGELAMENTO (provado pelo backtrace de [Stall]): a LatteThread ficou >9 s em
+        PipelineCompiler::Compile -> std::mutex::lock  (chamado por draw_createGraphicsPipeline)
+    porque o desenho era "essencial" (IsAsyncPipelineAllowed=false): cai no ramo SINCRONO
+    Compile(true,true,true) que usa lock() bloqueante no mutex global de criacao de pipelines, e uma
+    thread assincrona segurava esse mutex ("[Pipeline] LENTO ... levou 17876 ms"). A correcao da
+    secao anterior (try_lock) so cobria o ramo "nao forcado". CORRIGIDO: novo parametro
+    nonBlockingCreate; no Android o ramo sincrono tenta try_lock e, se ocupado, enfileira a compilacao
+    assincrona e pula o desenho (como ja era feito com os desenhos nao essenciais). Custo possivel:
+    um desenho essencial (ex.: quad que gera textura) pulado uma vez, com defeito visual passageiro.
+ c) CPU saturada: compilePl x2 e vkShaderComp x2 a 85-97% disputavam os nucleos com OSSched (PPC
+    emulado, 50-80%) e a LatteThread; fps 7-11, aparelho a 67-70 C. As threads de compilacao agora
+    rodam com nice 5 (setpriority). Compilar fica um pouco mais lento, o jogo/emulacao ganha
+    preferencia.                                                                               [HIPOTESE, nao medido]
+ d) Pipelines de ate ~18 s por pipeline no Adreno sao o gargalo real da tela de carregamento. O
+    mecanismo "[Pipeline] LENTO ... sera pulado na pre-carga da proxima vez" ja existe; deixar o jogo
+    rodar uma vez inteira no carregamento (ou usar o cache de pipelines/shaders gerado) reduz isso nas
+    execucoes seguintes.
+ e) LOG DO S20 FE com so 1 KB: o escritor de log (CemuLogging.cpp) faz flush a cada lote, entao um log
+    de 1 KB significa que o processo terminou muito cedo (ou nao chegou a escrever apos o inicio).
+    Nao ha dados para diagnosticar; procure os arquivos log_prev_*.txt na mesma pasta e mande o maior.
+ f) NOVOS GRAPHICPACKS (todos NAO TESTADOS; alvos tirados da lista [RT] dos logs):
+    Sombras individuais: ShadowMain (1280x1280), ShadowSecondary (720x720), ShadowLights (256x256).
+    Pos-processamento individual: PostFXHalf (576x336/324), PostFXQuarter (288x176), PostFXPass864.
+    Combinados: PostFXResolution, SceneResolution (cena 1152x656/648), Performance (presets Leve /
+    Medio / Agressivo / Extremo que aplicam cena + pos-proc. + sombras de uma vez).
+    Nao ative dois packs que redefinam o mesmo tamanho (Resolution, ShadowQuality, SceneResolution,
+    PostFXResolution, Performance e os individuais se sobrepoem): use um por alvo.
+    version.txt dos assets: v990-mandacaru7.
+
+ ARQUIVOS ALTERADOS ACUMULADOS (secoes 15 e 16)
+    src/Cafe/HW/Latte/Core/LatteBufferCache.cpp
+    src/Cafe/HW/Latte/Renderer/Vulkan/VulkanPipelineCompiler.h / .cpp
+    src/Cafe/HW/Latte/Renderer/Vulkan/VulkanRendererCore.cpp
+    src/Cafe/HW/Latte/Renderer/Vulkan/RendererShaderVk.cpp
+    src/Common/precompiled.h
+    src/Common/ExceptionHandler/ExceptionHandler_posix.cpp
+    src/android/app/src/main/assets/graphicPacks/version.txt
+    src/android/app/src/main/assets/graphicPacks/WatchDogs/Graphics/<todos os packs novos>
