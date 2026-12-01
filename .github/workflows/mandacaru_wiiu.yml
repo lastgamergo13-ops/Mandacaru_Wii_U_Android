@@ -103,7 +103,27 @@ jobs:
             echo "No Android signing store file provided. The APK will not be signed with a release key."
           fi
 
-          ./gradlew assembleRelease
+          # Mandacaru: o vcpkg baixa ferramentas (cmake, ninja...) de github.com/.../releases durante o configure do CMake. No runner isso falha
+          # de vez em quando com "curl operation failed with response code 618" (erro de rede transitorio, mas o vcpkg o trata como "nao
+          # transitorio" e nao repete). 1) pre-baixa o ninja com retry; 2) repete o build inteiro ate 4 vezes (o cache de downloads do vcpkg
+          # mantem o que ja foi baixado, entao cada tentativa avanca).
+          mkdir -p "$VCPKG_ROOT/downloads"
+          curl -fL --retry 5 --retry-all-errors --retry-delay 10 -o "$VCPKG_ROOT/downloads/ninja-linux-1.13.2.zip.part" \
+            "https://github.com/ninja-build/ninja/releases/download/v1.13.2/ninja-linux.zip" \
+            && mv "$VCPKG_ROOT/downloads/ninja-linux-1.13.2.zip.part" "$VCPKG_ROOT/downloads/ninja-linux-1.13.2.zip" \
+            || echo "Pre-download do ninja falhou (segue; o vcpkg tenta de novo)"
+
+          for attempt in 1 2 3 4; do
+            if ./gradlew assembleRelease; then
+              break
+            fi
+            if [ "$attempt" == "4" ]; then
+              echo "Build falhou depois de $attempt tentativas"
+              exit 1
+            fi
+            echo "Build falhou (tentativa $attempt); nova tentativa em $((attempt * 30))s"
+            sleep $((attempt * 30))
+          done
 
       - name: Prepare APK
         run: |

@@ -687,3 +687,27 @@ crash.
     src/Cafe/HW/Latte/Core/LattePerformanceMonitor.cpp
     src/Cafe/HW/Latte/Renderer/Vulkan/VulkanRendererCore.cpp
     src/Cafe/HW/Latte/Renderer/Vulkan/VulkanPipelineCompiler.cpp
+
+
+22. ERRO DE COMPILACAO (CI) E LOG DA 2a EXECUCAO (log.txt, 09:56 - 10:15)
+-----------------------------------------------------------------------
+ a) ERRO NO CI (logs_126168662514.zip, passo "Build Cemu"): NAO e erro do codigo C++. O configure do CMake chama o
+    vcpkg, que tenta baixar o ninja v1.13.2 de github.com/ninja-build/.../ninja-linux.zip e recebe
+    "curl operation failed with response code 618"; o vcpkg classifica como "Not a transient network error" e
+    nao repete. O bootstrap do vcpkg (corrigido na rodada anterior) e o download do cmake 4.3.2 funcionaram
+    desta vez; falhou so o ninja. Nenhuma linha de codigo chegou a ser compilada nesse job.        [PROVADO no log]
+    CORRECAO: .github/workflows/mandacaru_wiiu.yml: (1) pre-baixa o ninja com curl --retry 5 --retry-all-errors
+    para vcpkg/downloads/ninja-linux-1.13.2.zip; (2) repete o ./gradlew assembleRelease ate 4 vezes (o cache de
+    downloads do vcpkg guarda o que ja baixou). NAO testado no GitHub.
+ b) O log.txt desta rodada e do MESMO build da rodada anterior (identidade 8d714311): o APK novo nao foi gerado,
+    entao a pagina nula absorvente e os contadores "[Perf] pipelines" NAO estavam nessa execucao.   [OBSERVADO]
+ c) Resultado: cache AOT 84% de acerto (como esperado na 2a execucao), 12-19 fps, ~220 draws/frame, 59
+    pipelines lentos. O jogo rodou ~19 minutos e crashou IGUAL ao da rodada anterior: SIGSEGV, PPC PC
+    0x04f0ff50 = DecrementActiveWorkLoad__Q2_13JobScheduler27CKernelFv+0x60, LR em
+    ClusterRendererBuildBatches+0xec, acesso ao endereco do convidado 0x00000038 (ponteiro nulo), thread
+    CJobScheduler2Thread_0. Confirma que e reproduzivel e e exatamente o caso que a pagina nula absorvente cobre.
+ d) Proximo passo: gerar o APK (workflow corrigido), repetir a 2a execucao e mandar o log: procurar
+    "[Mem] pagina nula absorvente MAPEADA" e "[Perf] pipelines: desenhos pulados ...".
+
+ ARQUIVOS ALTERADOS NESTA RODADA
+    .github/workflows/mandacaru_wiiu.yml
