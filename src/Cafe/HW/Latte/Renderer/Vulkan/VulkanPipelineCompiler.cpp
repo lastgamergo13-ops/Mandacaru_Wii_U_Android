@@ -1169,6 +1169,7 @@ bool PipelineCompiler::CalcRobustBufferAccessRequirement(LatteDecompilerShader* 
 }
 
 static std::vector<std::thread> s_compileThreads;
+extern std::atomic<sint32> g_latteAsyncPipelinePending; // Mandacaru (diagnostico), definido em LattePerformanceMonitor.cpp
 static std::atomic_bool s_compileThreadsShutdownSignal{};
 static ConcurrentQueue<PipelineCompiler*> s_pipelineCompileRequests;
 
@@ -1194,6 +1195,7 @@ static void compilePipeline_thread(sint32 threadIndex)
 			continue;
 		request->Compile(true, false, true);
 		delete request;
+		g_latteAsyncPipelinePending.fetch_sub(1, std::memory_order_relaxed); // Mandacaru (diagnostico)
 	}
 }
 
@@ -1248,5 +1250,6 @@ void PipelineCompiler::CompileThreadPool_Stop()
 
 void PipelineCompiler::CompileThreadPool_QueueCompilation(PipelineCompiler* v)
 {
+	g_latteAsyncPipelinePending.fetch_add(1, std::memory_order_relaxed); // Mandacaru (diagnostico)
 	s_pipelineCompileRequests.push(v);
 }

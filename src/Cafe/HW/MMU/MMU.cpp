@@ -4,6 +4,7 @@
 #include "WindowSystem.h"
 #include "util/MemMapper/MemMapper.h"
 #include "config/ActiveSettings.h"
+#include "Cafe/CafeSystem.h"
 
 uint8* memory_base = NULL; // base address of the reserved 4GB space
 uint8* memory_elfCodeArena = NULL;
@@ -178,6 +179,8 @@ void memory_init()
 	}
 }
 
+static void memory_mapNullPageAbsorber(); // Mandacaru: definida mais abaixo
+
 void memory_mapForCurrentTitle()
 {
 	for (auto& itr : g_mmuRanges)
@@ -229,10 +232,45 @@ void memory_mapForCurrentTitle()
 		if (!itr->isOptional() && !itr->isMappedEarly())
 			itr->mapMem();
 	}
+	memory_mapNullPageAbsorber();
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Mandacaru: "pagina nula absorvente" (so Watch Dogs). Nos logs com o Crash fix V2 os crashes seguintes foram SIGSEGV por ponteiro NULO
+// do jogo (endereco do convidado 0x0000000C em MergeVisibleNodes e 0x00000038 em DecrementActiveWorkLoad, chamado por
+// ClusterRendererBuildBatches): o JobScheduler2 do jogo base v0 processa arrays com lixo. No Wii U real os primeiros 64 KiB nao sao
+// mapeados; aqui mapeamos 0x00000000-0x0000FFFF como memoria leitura/escrita zerada: leituras devolvem 0 e gravacoes sao descartadas
+// em vez de derrubar o app. E um contorno (o dado lixo continua existindo), mas evita o crash por ponteiro nulo nesses jobs.
+// ---------------------------------------------------------------------------------------------------------------------
+static bool s_nullPageAbsorberMapped = false;
+
+static bool memory_isNullPageAbsorberTitle()
+{
+	const uint64 titleId = CafeSystem::GetForegroundTitleId();
+	return (titleId >> 12) == 0x0005000010142ULL; // Watch Dogs (USA/EUR/JPN)
+}
+
+static void memory_mapNullPageAbsorber()
+{
+	if (s_nullPageAbsorberMapped || !memory_isNullPageAbsorberTitle())
+		return;
+	if (MemMapper::AllocateMemory(memory_base, 0x10000, MemMapper::PAGE_PERMISSION::P_RW, true) == nullptr)
+	{
+		cemuLog_log(LogType::Force, "[Mem] pagina nula absorvente: nao foi possivel mapear 0x00000000-0x0000FFFF");
+		return;
+	}
+	memset(memory_base, 0, 0x10000);
+	s_nullPageAbsorberMapped = true;
+	cemuLog_log(LogType::Force, "[Mem] pagina nula absorvente MAPEADA (Watch Dogs): acessos a 0x00000000-0x0000FFFF leem 0 e as gravacoes sao descartadas, em vez de derrubar o app");
 }
 
 void memory_unmapForCurrentTitle()
 {
+	if (s_nullPageAbsorberMapped)
+	{
+		MemMapper::FreeMemory(memory_base, 0x10000, true);
+		s_nullPageAbsorberMapped = false;
+	}
     for (auto& itr : g_mmuRanges)
     {
         if (itr->isMapped() && !itr->isMappedEarly())

@@ -641,3 +641,49 @@ crash.
     src/android/app/src/main/assets/graphicPacks/WatchDogs/Workarounds/CrashfixV2/patch_mergevisiblenodes_v2.asm
     src/android/app/src/main/assets/graphicPacks/WatchDogs/Workarounds/CrashfixV2/rules.txt
     src/android/app/src/main/assets/graphicPacks/version.txt  (v990-mandacaru9)
+
+
+21. LOG log_prev_20261201_054053 (S20 FE, SM-G780G, Crash fix V2.1 ativo) - CRASH NOVO + SEM CENA 3D
+------------------------------------------------------------------------------------------------
+ a) Packs: FPS Limit 25 + Crash fix V2 (patch aplicado: "Codecave: 01800000-018001f8"), 0 conflitos. [OBSERVADO]
+ b) CRASH (05:40:52, SIGSEGV, OSSched[core=0]): NAO foi em MergeVisibleNodes. PPC PC 0x04f0ff50 =
+    DecrementActiveWorkLoad__Q2_13JobScheduler27CKernelFv+0x60, chamado por
+    ClusterRendererBuildBatches__FRQ2_13JobScheduler215CStreamSplitter+0xec; acesso ao endereco do convidado
+    0x00000038 = ponteiro NULO do jogo. E OUTRO job do mesmo JobScheduler2 lendo um CStreamSplitter com dados
+    ruins. Com os crashes anteriores (0x0000000C em MergeVisibleNodes e ponteiro lixo em BeginBatch) sao tres
+    jobs diferentes com o mesmo sintoma: o problema e do JobScheduler2 como um todo (jobs rodando com
+    entrada invalida no jogo base v0), nao so de MergeVisibleNodes.                                [PROVADO nos logs; origem NAO achada]
+    (A linha "Error: signal 11" estava no meio do log; minha leitura anterior a cortou.)
+ c) Estado do jogo: a thread "LoadingScreen" aparece MORIBUND (terminou), o jogo desenha ~210-220 draws/frame
+    e cria os alvos de cena (1152x656), mas so 5-8 fps; GPU "ociosa esperando CPU" ~50% (61 ms de 123 ms).
+    CPU por thread: compilePl 98%, vkShaderComp 97%/96%, OSSched 84/80/71%, PPCRecompiler 74%, LatteThread 40%.
+    RAM livre 628 MB, swap 2962/6143 MB, temp 69,6 C.                                                  [OBSERVADO]
+ d) CACHE AOT: 0 acertos (0%), 65.936 falhas, fila do recompilador = 42.887. O log diz "identidade do build
+    8d714311 (0 funcoes ja gravadas)": cada build novo tem cache AOT VAZIO. A 1a execucao de cada build novo
+    e uma partida a frio (66 mil funcoes compiladas na hora) e fica MUITO lenta; nas sessoes anteriores do
+    mesmo build o acerto era 76-86%. Entao: depois de instalar um build novo, rode o jogo uma vez so para
+    encher o cache (ele grava ~65 mil funcoes) e so avalie fps/graficos na 2a execucao.            [OBSERVADO]
+ e) PIPELINES: 335 criados (307 async, media 281 ms), mas 4 pipelines pesados com o mesmo VS dfb3201f7bd94850 /
+    dfb92c3fcc9a0750 levaram 17-20 s CADA, em sequencia (mutex global de criacao). Draws que usam pipeline
+    nao pronto sao PULADOS. HIPOTESE: a cena do mundo/personagem depende desses pipelines e so aparece quando
+    ficam prontos; draws de tela cheia que "limpam" o quadro tambem pulados deixam o quadro antigo na tela
+    (efeito de telas sobrepostas).                                                        [HIPOTESE, nao medida]
+ f) NOVO LOG para testar (e): linha "[Perf] pipelines: desenhos pulados por pipeline nao pronto = N (+M desde
+    o ultimo log) | pipelines na fila de compilacao assincrona = K" (LattePerformanceMonitor.cpp,
+    VulkanRendererCore.cpp, VulkanPipelineCompiler.cpp). Se M continua alto por minutos com K > 0, a cena
+    some por causa dos pipelines; se M ~ 0 e a cena nao aparece, o problema e outro (entrada do jogo).
+ g) CORRECAO (contorno) - PAGINA NULA ABSORVENTE, so Watch Dogs (MMU.cpp): mapeia 0x00000000-0x0000FFFF como
+    memoria leitura/escrita zerada. Leituras de ponteiro nulo devolvem 0 e gravacoes sao descartadas em vez
+    de SIGSEGV (cobre os crashes em 0x0000000C e 0x00000038). No log aparece "[Mem] pagina nula absorvente
+    MAPEADA". NAO TESTADO. NAO cobre o ponteiro lixo grande (ceafb243). Riscos: o job pode seguir com dados
+    lixo (defeito visual / travamento do jogo em vez de crash). O dado ruim continua existindo.
+
+ PROXIMOS PASSOS SE O JOGO CONTINUAR SEM CENA: (1) rodar 2 vezes o mesmo build (AOT cheio) e mandar o log da
+ 2a execucao; (2) olhar a linha "[Perf] pipelines"; (3) descobrir quem alimenta o CStreamSplitter com lixo
+ (candidatos: ordem/dependencia dos jobs, 64-bit atomics, memoria compartilhada entre os 3 nucleos).
+
+ ARQUIVOS ALTERADOS NESTA RODADA
+    src/Cafe/HW/MMU/MMU.cpp
+    src/Cafe/HW/Latte/Core/LattePerformanceMonitor.cpp
+    src/Cafe/HW/Latte/Renderer/Vulkan/VulkanRendererCore.cpp
+    src/Cafe/HW/Latte/Renderer/Vulkan/VulkanPipelineCompiler.cpp

@@ -11,6 +11,7 @@
 #include "Cafe/HW/Latte/Renderer/Vulkan/VulkanPipelineCompiler.h"
 
 #include "Cafe/HW/Latte/Core/LattePerformanceMonitor.h"
+extern std::atomic<uint64> g_latteDrawsSkippedNoPipeline; // Mandacaru (diagnostico), definido em LattePerformanceMonitor.cpp
 #include "Cafe/HW/Latte/Core/LatteShader.h"
 #include "Cafe/HW/Latte/Core/FetchShader.h"
 #include "Cafe/HW/Latte/Core/LatteIndices.h"
@@ -1515,6 +1516,7 @@ void VulkanRenderer::draw_execute_first(uint32 baseVertex, uint32 baseInstance, 
 	if (vkObjPipeline->GetPipeline() == VK_NULL_HANDLE)
 	{
 		// invalid/uninitialized pipeline
+		g_latteDrawsSkippedNoPipeline.fetch_add(1, std::memory_order_relaxed); // Mandacaru (diagnostico)
 		m_state.activeVertexDS = nullptr;
 		return;
 	}
@@ -1719,6 +1721,7 @@ void VulkanRenderer::draw_execute_continued(uint32 baseVertex, uint32 baseInstan
 	if (vkObjPipeline->GetPipeline() == VK_NULL_HANDLE)
 	{
 		// invalid/uninitialized pipeline
+		g_latteDrawsSkippedNoPipeline.fetch_add(1, std::memory_order_relaxed); // Mandacaru (diagnostico)
 		//m_state.activeVertexDS = nullptr;
 		return;
 	}

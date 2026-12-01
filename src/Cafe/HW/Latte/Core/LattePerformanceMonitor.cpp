@@ -5,6 +5,9 @@
 #include "config/CemuConfig.h"
 #include "Cemu/Logging/CemuLogging.h"
 #include "Cafe/HW/Latte/Core/RendererInfo.h"
+#include <atomic>
+std::atomic<uint64> g_latteDrawsSkippedNoPipeline{0}; // Mandacaru (diagnostico)
+std::atomic<sint32> g_latteAsyncPipelinePending{0}; // Mandacaru (diagnostico)
 
 performanceMonitor_t performanceMonitor{};
 
@@ -133,6 +136,14 @@ void LattePerformanceMonitor_frameEnd()
 					cemuLog_log(LogType::Force, "[Perf] etapas do ultimo frame (us, so draws completos): texturas+render targets={} MRT={} shader+uniforms={} indices={} vertex={} chamada_de_draw_na_API={} esperando_async={}",
 						us(performanceMonitor.gpuTime_dcStageTextures), us(performanceMonitor.gpuTime_dcStageMRT), us(performanceMonitor.gpuTime_dcStageShaderAndUniformMgr),
 						us(performanceMonitor.gpuTime_dcStageIndexMgr), us(performanceMonitor.gpuTime_dcStageVertexMgr), us(performanceMonitor.gpuTime_dcStageDrawcallAPI), us(performanceMonitor.gpuTime_waitForAsync));
+				}
+				{
+					// Mandacaru (diagnostico): quantos desenhos foram PULADOS porque o pipeline ainda nao estava compilado e quantos pipelines esperam
+					// na fila de compilacao. Se "pulados" cresce e "na fila" e alto, o mundo nao aparece porque os pipelines ainda estao compilando.
+					static uint64 s_lastSkipped = 0;
+					const uint64 skippedNow = g_latteDrawsSkippedNoPipeline.load(std::memory_order_relaxed);
+					cemuLog_log(LogType::Force, "[Perf] pipelines: desenhos pulados por pipeline nao pronto = {} (+{} desde o ultimo log) | pipelines na fila de compilacao assincrona = {}", skippedNow, skippedNow - s_lastSkipped, (sint32)g_latteAsyncPipelinePending.load(std::memory_order_relaxed));
+					s_lastSkipped = skippedNow;
 				}
 				const std::string top = PerfLog::ThreadTop(wall);
 				if (!top.empty())
