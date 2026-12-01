@@ -1,6 +1,6 @@
 [Definition]
 titleIds = 0005000010142000
-name = Crash fix V2 - MergeVisibleNodes (valida o indice, mantem a cena 3D)
+name = Crash fix V2.1 - MergeVisibleNodes (valida o indice, mantem a cena 3D)
 path = "Watch Dogs/Workarounds/Crash fix V2 MergeVisibleNodes"
-description = Corrige o crash em MergeVisibleNodesGPUVisibilityLCDMA SEM desligar a funcao: ignora so as entradas cujo indice de bucket e invalido (>= 21, o array tem 21 elementos), que o jogo base v0 le sem checar. O pack antigo "Crash fix MergeVisibleNodes" fazia a funcao retornar na hora e deixava a cena 3D sem objetos (sem personagem). NAO ligue os dois juntos. NAO testado em jogo: se ainda crashar, o log traz o novo trecho de codigo (dump_request). Modulo duniademo checksum 0x7BC6F16F.
+description = Corrige o crash em MergeVisibleNodesGPUVisibilityLCDMA SEM desligar a funcao: abandona o resto do bloco quando acha uma entrada com indice de bucket invalido (fora de 1..20; o array tem 21 elementos e o 0 nunca e inicializado), que o jogo base v0 le sem checar. O pack antigo "Crash fix MergeVisibleNodes" fazia a funcao retornar na hora e deixava a cena 3D sem objetos (sem personagem). NAO ligue os dois juntos. NAO testado em jogo: se ainda crashar, o log traz o novo trecho de codigo (dump_request). Modulo duniademo checksum 0x7BC6F16F.
 version = 7

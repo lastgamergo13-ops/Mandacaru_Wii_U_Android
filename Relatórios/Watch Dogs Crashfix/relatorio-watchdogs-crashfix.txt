@@ -601,3 +601,43 @@ crash.
     src/android/app/src/main/assets/graphicPacks/WatchDogs/Workarounds/CrashfixV2/patch_mergevisiblenodes_v2.asm
     src/android/app/src/main/assets/graphicPacks/version.txt  (v990-mandacaru8)
     src/Cafe/HW/Espresso/Interpreter/PPCInterpreterHLE.cpp  (dump de codigo ate 4000 palavras)
+
+
+20. LOGS: CRASH FIX V1 (tela sobreposta) E CRASH FIX V2 (2 crashes)  -  log de 21:09:31 e 21:13:17
+------------------------------------------------------------------------------------------------
+ a) Crash fix V1 + so FPS Limit 25 (sem nenhum outro pack, "0 tamanhos de textura com conflito"): as telas
+    CONTINUAM sobrepostas. Logo isso NAO vem dos packs de resolucao: vem de o V1 desligar o
+    MergeVisibleNodes (sem a lista de nos visiveis nao ha cena 3D; o HUD e o carregamento sao
+    desenhados por cima do quadro anterior, sem nada que o limpe).                          [HIPOTESE FORTE, nao provada]
+ b) CRASH 1 do V2 (21:09:31, SIGSEGV, OSSched[core=0], PPC PC 0x05B6E238 = logo apos o cave do ponto 1):
+    o acesso invalido e o "stw r21,12(r10)" de 0x05B6E2A4 com r10=0 -> endereco de convidado 0x0000000C.
+    Causa: o indice de bucket era 0 e o bucket 0 NAO e inicializado (a memoria do array mostra o
+    elemento 0 todo zero e os elementos 1,2,... com ponteiros do Locked Cache ffc00080, ffc00200,
+    ffc00380...; passo 0x180 = 16 registros de 24 bytes). Entao os indices validos sao 1..20.   [PROVADO pela memoria do log]
+ c) CRASH 2 do V2 (21:13:17, SIGSEGV, PPC PC 0x05883024): FORA do MergeVisibleNodes, em
+    CFrameDynamicVertexBuffer::BeginBatch+0x3b0, chamado por CLongRangeShadowRenderer::RenderShadow
+    (r14=0xceafb243, ponteiro lixo). Como o V2 faz a cena passar a ser montada, esse caminho de
+    renderizacao (sombra de longo alcance) passou a rodar e consumiu registros com lixo. O
+    buffer de saida mostra campos que sao floats em little-endian (0000803f = 1.0, 000080bf = -1.0).  [OBSERVADO; origem do lixo = hipotese]
+ d) O ARRAY DE ENTRADA TEM LIXO: no log do crash 1, em r30=0x14c10100 as 16 bytes iniciais sao
+    floats (c3532b02 4507d764 42900000 00000000) e, na entrada seguinte, {97ba95e5, 00000002,
+    14c100a0, a9000000}, que parece cabecalho de bloco de heap (ponteiro para bloco anterior +
+    tamanho/flags). Ou seja, o jogo (base v0, sem a atualizacao) esta lendo um array que nao e o dele
+    (ponteiro/contagem velhos). O codigo de copia do emulador (memcpy/memmove/OSBlockMove) foi
+    conferido e e igual ao original; NAO e erro de copia.                                     [PROVADO que ha lixo; origem NAO achada]
+ e) CORRECAO V2.1 (pack CrashfixV2, patch_mergevisiblenodes_v2.asm): em cada um dos 14 pontos o
+    cave aceita so indice 1..20; se invalido, abandona o RESTO DO BLOCO (LR = 0x05B6EC74 = passa para
+    o proximo bloco do laco externo, que ja era um destino de saida usado pelo proprio jogo). Um
+    bloco valido nao tem indice invalido; um bloco com lixo e descartado em vez de gerar registros
+    lixo para o consumidor (crash 2). NAO TESTADO. Limite: entrada com lixo que por acaso tenha
+    indice 1..20 ainda passa (ex.: a de cabecalho de heap com indice 2 se vier no inicio).
+ f) Se ainda crashar: mande o log; a funcao inteira sai no dump (limite de 4000 palavras) se
+    0x05B6DFAC estiver em simbolos/dump_request.txt. Alem disso e preciso descobrir QUEM preenche
+    o array de entrada (r30/r16 do chamador): a cadeia de chamadas do relatorio fica perdida
+    porque o cave troca o LR; para o proximo teste desligue o V2 e use o V1 so para capturar
+    a cadeia no crash original.
+
+ ARQUIVOS ALTERADOS NESTA RODADA
+    src/android/app/src/main/assets/graphicPacks/WatchDogs/Workarounds/CrashfixV2/patch_mergevisiblenodes_v2.asm
+    src/android/app/src/main/assets/graphicPacks/WatchDogs/Workarounds/CrashfixV2/rules.txt
+    src/android/app/src/main/assets/graphicPacks/version.txt  (v990-mandacaru9)
