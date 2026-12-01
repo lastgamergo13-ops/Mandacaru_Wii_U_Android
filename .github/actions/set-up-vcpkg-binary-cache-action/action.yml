@@ -13,11 +13,27 @@ runs:
     - name: Bootstrap vcpkg
       shell: bash
       run: |
-        if [ "$RUNNER_OS" == "Windows" ]; then
-          ./dependencies/vcpkg/bootstrap-vcpkg.bat
-        else
-          bash ./dependencies/vcpkg/bootstrap-vcpkg.sh
-        fi
+        # Mandacaru: o download do vcpkg-tool (github.com/microsoft/vcpkg-tool/releases) falha de vez em quando com um erro de rede
+        # transitorio ("curl: (22) ... error: 618"). Tenta ate 5 vezes, esperando mais a cada tentativa, antes de falhar o job.
+        bootstrap_vcpkg() {
+          if [ "$RUNNER_OS" == "Windows" ]; then
+            ./dependencies/vcpkg/bootstrap-vcpkg.bat
+          else
+            bash ./dependencies/vcpkg/bootstrap-vcpkg.sh
+          fi
+        }
+        for attempt in 1 2 3 4 5; do
+          if bootstrap_vcpkg; then
+            break
+          fi
+          if [ "$attempt" == "5" ]; then
+            echo "Bootstrap do vcpkg falhou depois de $attempt tentativas"
+            exit 1
+          fi
+          echo "Bootstrap do vcpkg falhou (tentativa $attempt); nova tentativa em $((attempt * 20))s"
+          rm -rf ./dependencies/vcpkg/downloads/tools 2>/dev/null || true
+          sleep $((attempt * 20))
+        done
 
     - name: Setup NuGet Credentials for vcpkg
       shell: bash
