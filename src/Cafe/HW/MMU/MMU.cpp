@@ -243,6 +243,16 @@ void memory_mapForCurrentTitle()
 // em vez de derrubar o app. E um contorno (o dado lixo continua existindo), mas evita o crash por ponteiro nulo nesses jobs.
 // ---------------------------------------------------------------------------------------------------------------------
 static bool s_nullPageAbsorberMapped = false;
+static bool s_invalidAccessAbsorberMapped = false;
+
+// Mandacaru: buracos do mapa de memoria do Wii U (nao pertencem a nenhuma faixa de g_mmuRanges). Nos logs do S20 FE os crashes de
+// ProcessCluster (job ClusterRendererBuildBatches) acessaram 0x57520fe0 e 0x7f82f340, e o de CFrameDynamicVertexBuffer::BeginBatch
+// 0xceafb2c7: ponteiros LIXO em buracos altos. Mapeia os buracos como memoria RW zerada (so as paginas tocadas passam a ocupar RAM).
+struct MMUAbsorberHole { uint32 base; uint32 size; };
+static const MMUAbsorberHole s_absorberHoles[] = {
+	{ 0x50000000, 0x50000000 }, // 0x50000000-0x9FFFFFFF (entre MEM2 e OVERLAY)
+	{ 0xBC000000, 0x24000000 }, // 0xBC000000-0xDFFFFFFF (entre OVERLAY e FGBUCKET)
+};
 
 static bool memory_isNullPageAbsorberTitle()
 {
@@ -252,8 +262,34 @@ static bool memory_isNullPageAbsorberTitle()
 	return (titleId >> 12) == 0x0005000010142ULL; // Watch Dogs (USA/EUR/JPN)
 }
 
+static bool memory_isInvalidAccessAbsorberTitle()
+{
+	if (!GetConfig().mandacaru_invalid_access_absorber.GetValue())
+		return false; // interruptor desligado (Experimental/Hackers -> Correcoes Mandacaru)
+	const uint64 titleId = CafeSystem::GetForegroundTitleId();
+	return (titleId >> 12) == 0x0005000010142ULL; // Watch Dogs (USA/EUR/JPN)
+}
+
+static void memory_mapInvalidAccessAbsorber()
+{
+	if (s_invalidAccessAbsorberMapped || !memory_isInvalidAccessAbsorberTitle())
+		return;
+	uint32 mappedHoles = 0;
+	for (const auto& hole : s_absorberHoles)
+	{
+		if (MemMapper::AllocateMemory(memory_base + hole.base, hole.size, MemMapper::PAGE_PERMISSION::P_RW, true) != nullptr)
+			mappedHoles++;
+		else
+			cemuLog_log(LogType::Force, "[Mem] absorvedor de acessos invalidos: nao foi possivel mapear {:08x}-{:08x}", hole.base, hole.base + hole.size - 1);
+	}
+	s_invalidAccessAbsorberMapped = mappedHoles > 0;
+	if (mappedHoles > 0)
+		cemuLog_log(LogType::Force, "[Mem] absorvedor de acessos invalidos MAPEADO (Watch Dogs): {} buraco(s) 0x50000000-0x9FFFFFFF / 0xBC000000-0xDFFFFFFF leem 0 e as gravacoes ficam em paginas privadas, em vez de derrubar o app", mappedHoles);
+}
+
 static void memory_mapNullPageAbsorber()
 {
+	memory_mapInvalidAccessAbsorber();
 	if (s_nullPageAbsorberMapped || !memory_isNullPageAbsorberTitle())
 		return;
 	if (MemMapper::AllocateMemory(memory_base, 0x10000, MemMapper::PAGE_PERMISSION::P_RW, true) == nullptr)
@@ -268,6 +304,12 @@ static void memory_mapNullPageAbsorber()
 
 void memory_unmapForCurrentTitle()
 {
+	if (s_invalidAccessAbsorberMapped)
+	{
+		for (const auto& hole : s_absorberHoles)
+			MemMapper::FreeMemory(memory_base + hole.base, hole.size, true);
+		s_invalidAccessAbsorberMapped = false;
+	}
 	if (s_nullPageAbsorberMapped)
 	{
 		MemMapper::FreeMemory(memory_base, 0x10000, true);

@@ -651,6 +651,31 @@ static void CrashAnalyzeNullCallSite(const PPCInterpreter_t* h)
 	CrashLog_WriteLine(fmt::format("[Analise] IP  = 0x{:08x} {}", h->instructionPointer, CrashGuestSymbol(h->instructionPointer)));
 	CrashLog_WriteLine(fmt::format("[Analise] LR  = 0x{:08x} {}", h->spr.LR, CrashGuestSymbol(h->spr.LR)));
 	CrashLog_WriteLine(fmt::format("[Analise] CTR = 0x{:08x} {}", h->spr.CTR, CrashGuestSymbol(h->spr.CTR)));
+	// Mandacaru: despeja AUTOMATICAMENTE as palavras do codigo do jogo ao redor do IP do crash (IP-0x100 ... IP+0x100), sem precisar de
+	// arquivo dump_request.txt: da para desmontar offline a funcao onde o jogo caiu e achar a checagem que falta.
+	{
+		const uint32_t ip = h->instructionPointer & ~3u;
+		const uint32_t first = ip >= 0x100 ? ip - 0x100 : 0;
+		std::string line;
+		uint32_t lineStart = 0, count = 0;
+		for (uint32_t at = first; at <= ip + 0x100; at += 4)
+		{
+			uint32_t w;
+			if (!CrashGuestReadU32(at, w))
+				continue;
+			if (count % 8 == 0)
+			{
+				if (!line.empty())
+					CrashLog_WriteLine(fmt::format("[CodigoIP] {:08X}:{}", lineStart, line));
+				line.clear();
+				lineStart = at;
+			}
+			line += fmt::format(" {:08X}", w);
+			count++;
+		}
+		if (!line.empty())
+			CrashLog_WriteLine(fmt::format("[CodigoIP] {:08X}:{}", lineStart, line));
+	}
 	std::vector<int32_t> globalOffsets;
 	for (int i = -12; i <= 1; i++)
 	{

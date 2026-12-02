@@ -909,6 +909,7 @@ Java_info_cemu_cemu_nativeinterface_NativeSettings_deleteQuarantineFiles([[maybe
 // Mandacaru: interruptores das correcoes (Experimental/Hackers -> "Correcoes Mandacaru"). Indices (iguais em NativeSettings.kt):
 // 0 assert suave | 1 guarda do cache de buffers | 2 pagina nula absorvente | 3 pipeline sem bloqueio | 4 pipelines lentos por ultimo
 // 5 compilacao com prioridade menor | 6 freio de memoria do recompilador | 7 quarentena inteligente | 8 logs de diagnostico extras
+// 9 absorvedor de acessos invalidos (enderecos altos)
 // ---------------------------------------------------------------------------------------------------------------------
 static ConfigValue<bool>* MandacaruFlagByIndex(jint index)
 {
@@ -924,6 +925,7 @@ static ConfigValue<bool>* MandacaruFlagByIndex(jint index)
 	case 6: return &c.mandacaru_jit_memory_brake;
 	case 7: return &c.mandacaru_smart_quarantine;
 	case 8: return &c.mandacaru_extra_diagnostics;
+	case 9: return &c.mandacaru_invalid_access_absorber;
 	default: return nullptr;
 	}
 }

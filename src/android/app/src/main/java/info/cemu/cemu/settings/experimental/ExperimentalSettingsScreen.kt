@@ -109,6 +109,9 @@ fun ExperimentalSettingsScreen(navigateBack: () -> Unit, goToQualityOfLifeSettin
                         "libera espaco e segue (pode haver um defeito visual pontual) em vez de dar SIGTRAP.\n\n" +
                         "Pagina nula absorvente (Watch Dogs): leituras de ponteiro nulo devolvem 0 e gravacoes sao descartadas, " +
                         "em vez de fechar o app. Precisa reiniciar o jogo.\n\n" +
+                        "Absorvedor de acessos invalidos (Watch Dogs): enderecos lixo ALTOS que o jogo base usa por engano " +
+                        "(0x50000000-0x9FFFFFFF e 0xBC000000-0xDFFFFFFF) viram memoria zerada, em vez de fechar o app. " +
+                        "Precisa reiniciar o jogo; os dados lixo continuam existindo, entao pode haver defeito visual.\n\n" +
                         "Pipeline sem bloqueio: um desenho 'essencial' nao deixa a GPU parada esperando outro pipeline compilar " +
                         "(evita o congelamento); o desenho some por instantes ate o pipeline ficar pronto.\n\n" +
                         "Pipelines lentos por ultimo: shaders conhecidos por levar 10-26 s para compilar ficam no fim da fila " +
@@ -138,6 +141,11 @@ fun ExperimentalSettingsScreen(navigateBack: () -> Unit, goToQualityOfLifeSettin
             flag = NativeSettings.MandacaruFlag.NULL_PAGE_ABSORBER,
             label = "Pagina nula absorvente (Watch Dogs)",
             description = "Ponteiro nulo do jogo nao fecha o app. Precisa reiniciar o jogo.",
+        )
+        MandacaruToggle(
+            flag = NativeSettings.MandacaruFlag.INVALID_ACCESS_ABSORBER,
+            label = "Absorvedor de acessos invalidos (Watch Dogs)",
+            description = "Ponteiros lixo altos nao fecham o app (leem 0). Precisa reiniciar o jogo.",
         )
         MandacaruToggle(
             flag = NativeSettings.MandacaruFlag.PIPELINE_NONBLOCKING,

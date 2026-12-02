@@ -587,6 +587,7 @@ object NativeSettings {
         const val JIT_MEMORY_BRAKE = 6
         const val SMART_QUARANTINE = 7
         const val EXTRA_DIAGNOSTICS = 8
+        const val INVALID_ACCESS_ABSORBER = 9
     }
 
     @JvmStatic
