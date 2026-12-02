@@ -43,8 +43,30 @@ VulkanPipelineStableCache& VulkanPipelineStableCache::GetInstance()
 #include <tuple>
 #include <fstream>
 #include <atomic>
+#include <unordered_set>
+#include <unordered_map>
 static std::mutex s_slowPipelinesMutex;
 static std::set<std::tuple<uint64, uint64, uint64>> s_slowPipelines;
+// Mandacaru: nos logs do S20 FE o tempo de compilacao depende do VERTEX SHADER (VS dfb3201f7bd94850 = 11-14 s com qualquer PS; VS
+// f32b2ace64b1e965 = 16-22 s com qualquer PS). Por isso tambem se guarda o conjunto de VS lentos: todo pipeline com um desses VS e tratado como lento.
+static std::unordered_set<uint64> s_slowVs;
+// Mandacaru (diagnostico): tamanho do SPIR-V (palavras de 32 bits) e do GLSL (bytes) por hash de shader, para o log de pipelines lentos.
+static std::mutex s_shaderSizesMutex;
+static std::unordered_map<uint64, std::pair<uint32, uint32>> s_shaderSizes;
+void VkShaderSizes_Record(uint64 hash, uint32 spirvWords, uint32 glslBytes)
+{
+	std::lock_guard<std::mutex> lk(s_shaderSizesMutex);
+	if (s_shaderSizes.size() < 20000)
+		s_shaderSizes[hash] = { spirvWords, glslBytes };
+}
+static std::string VkShaderSizes_Describe(uint64 hash)
+{
+	std::lock_guard<std::mutex> lk(s_shaderSizesMutex);
+	auto it = s_shaderSizes.find(hash);
+	if (it == s_shaderSizes.end())
+		return "tamanho?";
+	return fmt::format("spirv={} palavras glsl={} bytes", it->second.first, it->second.second);
+}
 static fs::path s_slowPipelinesPath;
 static std::atomic<uint32> s_slowPipelinesSkipped{0};
 
@@ -53,6 +75,7 @@ static void VkSlowPipelines_Load(const fs::path& path)
 	std::lock_guard<std::mutex> lk(s_slowPipelinesMutex);
 	s_slowPipelinesPath = path;
 	s_slowPipelines.clear();
+	s_slowVs.clear();
 	std::ifstream f(path);
 	std::string vs, ps, gs;
 	while (f >> vs >> ps >> gs)
@@ -60,12 +83,23 @@ static void VkSlowPipelines_Load(const fs::path& path)
 		try
 		{
 			s_slowPipelines.emplace(std::stoull(vs, nullptr, 16), std::stoull(ps, nullptr, 16), std::stoull(gs, nullptr, 16));
+			if (std::stoull(vs, nullptr, 16) != 0)
+				s_slowVs.insert(std::stoull(vs, nullptr, 16));
 		}
 		catch (...)
 		{
 		}
 	}
-	cemuLog_log(LogType::Force, "[Pipeline] lista de pipelines lentos: {} conhecido(s) (serao pulados na pre-carga)", s_slowPipelines.size());
+	cemuLog_log(LogType::Force, "[Pipeline] lista de pipelines lentos: {} conhecido(s), {} vertex shader(s) lento(s) (pipelines com esses VS serao pulados na pre-carga e compilados por ultimo)", s_slowPipelines.size(), s_slowVs.size());
+}
+
+// Mandacaru: VS conhecido como lento? (usado pela pre-carga e pela fila de compilacao assincrona em VulkanPipelineCompiler.cpp)
+bool VkSlowPipelines_IsSlowVS(uint64 vs)
+{
+	if (vs == 0)
+		return false;
+	std::lock_guard<std::mutex> lk(s_slowPipelinesMutex);
+	return s_slowVs.find(vs) != s_slowVs.end();
 }
 
 static bool VkSlowPipelines_IsSlow(uint64 vs, uint64 ps, uint64 gs)
@@ -78,9 +112,11 @@ static bool VkSlowPipelines_IsSlow(uint64 vs, uint64 ps, uint64 gs)
 void VkSlowPipelines_Record(uint64 vs, uint64 ps, uint64 gs, long long ms)
 {
 	std::lock_guard<std::mutex> lk(s_slowPipelinesMutex);
+	if (vs != 0)
+		s_slowVs.insert(vs);
 	if (!s_slowPipelines.emplace(vs, ps, gs).second)
 		return;
-	cemuLog_log(LogType::Force, "[Pipeline] LENTO: VS={:016x} PS={:016x} GS={:016x} levou {} ms; sera pulado na pre-carga da proxima vez", vs, ps, gs, ms);
+	cemuLog_log(LogType::Force, "[Pipeline] LENTO: VS={:016x} PS={:016x} GS={:016x} levou {} ms; sera pulado na pre-carga da proxima vez | VS: {} | PS: {}", vs, ps, gs, ms, VkShaderSizes_Describe(vs), VkShaderSizes_Describe(ps));
 	if (s_slowPipelinesPath.empty())
 		return;
 	std::ofstream f(s_slowPipelinesPath, std::ios::app);
@@ -309,7 +345,8 @@ void VulkanPipelineStableCache::LoadPipelineFromCache(std::span<uint8> fileData)
 #if defined(__ANDROID__)
 	// Mandacaru: pipeline conhecido como LENTO (>= 4 s no Turnip): nao compila na pre-carga. Fica sem marcar como "em cache", entao o jogo o
 	// compila sob demanda (em segundo plano) se algum dia precisar dele.
-	if (VkSlowPipelines_IsSlow(cachedPipeline->vsHash.isPresent ? (uint64)cachedPipeline->vsHash.baseHash : 0ull,
+	if ((GetConfig().mandacaru_pipeline_slow_last.GetValue() && VkSlowPipelines_IsSlowVS(cachedPipeline->vsHash.isPresent ? (uint64)cachedPipeline->vsHash.baseHash : 0ull)) ||
+		VkSlowPipelines_IsSlow(cachedPipeline->vsHash.isPresent ? (uint64)cachedPipeline->vsHash.baseHash : 0ull,
 							   cachedPipeline->psHash.isPresent ? (uint64)cachedPipeline->psHash.baseHash : 0ull,
 							   cachedPipeline->gsHash.isPresent ? (uint64)cachedPipeline->gsHash.baseHash : 0ull))
 	{

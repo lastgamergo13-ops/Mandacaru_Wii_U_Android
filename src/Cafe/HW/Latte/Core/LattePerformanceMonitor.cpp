@@ -137,6 +137,7 @@ void LattePerformanceMonitor_frameEnd()
 						us(performanceMonitor.gpuTime_dcStageTextures), us(performanceMonitor.gpuTime_dcStageMRT), us(performanceMonitor.gpuTime_dcStageShaderAndUniformMgr),
 						us(performanceMonitor.gpuTime_dcStageIndexMgr), us(performanceMonitor.gpuTime_dcStageVertexMgr), us(performanceMonitor.gpuTime_dcStageDrawcallAPI), us(performanceMonitor.gpuTime_waitForAsync));
 				}
+				if (GetConfig().mandacaru_extra_diagnostics.GetValue())
 				{
 					// Mandacaru (diagnostico): quantos desenhos foram PULADOS porque o pipeline ainda nao estava compilado e quantos pipelines esperam
 					// na fila de compilacao. Se "pulados" cresce e "na fila" e alto, o mundo nao aparece porque os pipelines ainda estao compilando.

@@ -904,3 +904,52 @@ Java_info_cemu_cemu_nativeinterface_NativeSettings_deleteQuarantineFiles([[maybe
 {
 	return Diag::DeleteQuarantineFiles();
 }
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Mandacaru: interruptores das correcoes (Experimental/Hackers -> "Correcoes Mandacaru"). Indices (iguais em NativeSettings.kt):
+// 0 assert suave | 1 guarda do cache de buffers | 2 pagina nula absorvente | 3 pipeline sem bloqueio | 4 pipelines lentos por ultimo
+// 5 compilacao com prioridade menor | 6 freio de memoria do recompilador | 7 quarentena inteligente | 8 logs de diagnostico extras
+// ---------------------------------------------------------------------------------------------------------------------
+static ConfigValue<bool>* MandacaruFlagByIndex(jint index)
+{
+	auto& c = GetConfig();
+	switch (index)
+	{
+	case 0: return &c.mandacaru_soft_assert;
+	case 1: return &c.mandacaru_buffer_cache_guard;
+	case 2: return &c.mandacaru_null_page_absorber;
+	case 3: return &c.mandacaru_pipeline_nonblocking;
+	case 4: return &c.mandacaru_pipeline_slow_last;
+	case 5: return &c.mandacaru_compile_low_priority;
+	case 6: return &c.mandacaru_jit_memory_brake;
+	case 7: return &c.mandacaru_smart_quarantine;
+	case 8: return &c.mandacaru_extra_diagnostics;
+	default: return nullptr;
+	}
+}
+
+extern "C" [[maybe_unused]] JNIEXPORT jboolean JNICALL
+Java_info_cemu_cemu_nativeinterface_NativeSettings_getMandacaruFlag([[maybe_unused]] JNIEnv* env, [[maybe_unused]] jclass clazz, jint index)
+{
+	auto* flag = MandacaruFlagByIndex(index);
+	return flag ? (jboolean)flag->GetValue() : (jboolean)false;
+}
+
+extern "C" [[maybe_unused]] JNIEXPORT void JNICALL
+Java_info_cemu_cemu_nativeinterface_NativeSettings_setMandacaruFlag([[maybe_unused]] JNIEnv* env, [[maybe_unused]] jclass clazz, jint index, jboolean value)
+{
+	if (auto* flag = MandacaruFlagByIndex(index))
+		*flag = (bool)value;
+}
+
+extern "C" [[maybe_unused]] JNIEXPORT jint JNICALL
+Java_info_cemu_cemu_nativeinterface_NativeSettings_getMandacaruJitBrakeMB([[maybe_unused]] JNIEnv* env, [[maybe_unused]] jclass clazz)
+{
+	return (jint)GetConfig().mandacaru_jit_brake_mb.GetValue();
+}
+
+extern "C" [[maybe_unused]] JNIEXPORT void JNICALL
+Java_info_cemu_cemu_nativeinterface_NativeSettings_setMandacaruJitBrakeMB([[maybe_unused]] JNIEnv* env, [[maybe_unused]] jclass clazz, jint mb)
+{
+	GetConfig().mandacaru_jit_brake_mb = (sint32)std::clamp<jint>(mb, 600, 3000);
+}

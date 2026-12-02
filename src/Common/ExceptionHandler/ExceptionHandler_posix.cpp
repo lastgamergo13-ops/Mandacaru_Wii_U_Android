@@ -830,20 +830,16 @@ namespace coreinit { void AndroidCrashDumpScheduler(PPCInterpreter_t* hCPU); voi
 // raise(SIGTRAP): no log aparecia "signal 5" sem dizer QUAL assert (parecia crash do driver Vulkan; era o assert de falta de
 // memoria do cache de buffers da GPU em LatteBufferCache). Agora:
 //   - cada assert que falha registra no log "[Assert] tipo arquivo:linha (funcao) thread" (1a vez e a cada 5000);
-//   - por padrao o assert e SUAVE (registra e o emulador continua); para voltar ao modo fatal (SIGTRAP no ponto exato, com o
-//     local gravado no relatorio de crash) crie o arquivo vazio  assert_fatal.txt  na pasta de dados do app.
+//   - por padrao o assert e SUAVE (registra e o emulador continua); para o modo fatal (SIGTRAP no ponto exato, com o local gravado
+//     no relatorio de crash) desligue "Assert suave" em Experimental/Hackers -> Correcoes Mandacaru.
 // ---------------------------------------------------------------------------------------------------------------------
 static char s_lastAssertText[384] = {};
 static std::atomic<uint32_t> s_assertTotal{0};
 
 static bool AndroidAssertHook(const char* kind, const char* file, unsigned line, const char* func)
 {
-	static std::once_flag s_once;
-	static bool s_fatal = false;
-	std::call_once(s_once, []() {
-		std::error_code ec;
-		s_fatal = std::filesystem::exists(ActiveSettings::GetUserDataPath("assert_fatal.txt"), ec);
-	});
+	// interruptor no app: Experimental/Hackers -> "Correcoes Mandacaru" -> Assert suave (desligado = assert fatal, SIGTRAP no ponto exato)
+	const bool s_fatal = !GetConfig().mandacaru_soft_assert.GetValue();
 
 	// tira o caminho de diretorios do arquivo (mantem so o nome)
 	const char* shortFile = file ? file : "?";
@@ -963,6 +959,8 @@ void AndroidPrintCrashContext(int sig, siginfo_t* info, void* context)
 #endif
 		if (sig == SIGTRAP && s_lastAssertText[0] != 0)
 			crashInEmulatorCode = true;
+		if (!GetConfig().mandacaru_smart_quarantine.GetValue())
+			crashInEmulatorCode = false; // interruptor desligado: comportamento original (sempre grava a quarentena)
 	}
 	if (crashInEmulatorCode && CrashCrumb::g_text && strncmp(CrashCrumb::g_text, "Latte draw", 10) == 0)
 		CrashLog_WriteLine("[Quarentena] NAO gravada: o crash foi no codigo do emulador (pc em libCemuAndroid.so ou assert), nao no driver Vulkan. Se vk_quarantine.txt ja existe de execucoes anteriores, apague-o: pode conter pipelines inocentes.");

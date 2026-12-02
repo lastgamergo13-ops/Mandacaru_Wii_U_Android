@@ -56,10 +56,25 @@ private fun InfoDialogButton(title: String, explanation: String) {
  * settings screens yet. Currently holds the per-format BC1-BC5 -> ETC2/EAC texture
  * recompression options.
  */
+/** Interruptor de uma correcao Mandacaru (grava direto na configuracao nativa; todos LIGADOS por padrao). */
+@Composable
+private fun MandacaruToggle(flag: Int, label: String, description: String, onChanged: (Boolean) -> Unit = {}) {
+    Toggle(
+        label = tr(label),
+        description = tr(description),
+        initialCheckedState = { NativeSettings.getMandacaruFlag(flag) },
+        onCheckedChanged = {
+            NativeSettings.setMandacaruFlag(flag, it)
+            onChanged(it)
+        },
+    )
+}
+
 @Composable
 fun ExperimentalSettingsScreen(navigateBack: () -> Unit, goToQualityOfLifeSettings: () -> Unit, goToLogsSettings: () -> Unit, goToAudioSettings: () -> Unit) {
     val context = LocalContext.current
     var memoryBrakeEnabled by rememberSaveable { mutableStateOf(NativeSettings.isMemoryUsageBrakeEnabled()) }
+    var jitBrakeEnabled by rememberSaveable { mutableStateOf(NativeSettings.getMandacaruFlag(NativeSettings.MandacaruFlag.JIT_MEMORY_BRAKE)) }
     ScreenContent(
         appBarText = tr("Experimental/Hackers"),
         navigateBack = navigateBack,
@@ -77,6 +92,91 @@ fun ExperimentalSettingsScreen(navigateBack: () -> Unit, goToQualityOfLifeSettin
             label = tr("Logs e Diagnostico"),
             description = tr("Todas as opcoes de log, exportar log e apagar arquivos de quarentena, num so lugar."),
             onClick = goToLogsSettings,
+        )
+        // ------------------------------------------------------------------------------------------------------
+        // Correcoes Mandacaru: cada correcao/funcao nova tem um interruptor aqui (nao precisa criar arquivo nenhum).
+        // ------------------------------------------------------------------------------------------------------
+        InfoDialogButton(
+            title = tr("Correcoes Mandacaru"),
+            explanation = tr(
+                "Cada correcao nova do emulador tem um interruptor aqui. TODAS vem LIGADAS por padrao. " +
+                        "Se um jogo se comportar pior, desligue a correcao suspeita e teste de novo; nenhuma " +
+                        "exige criar arquivos na pasta do app.\n\n" +
+                        "Assert suave: quando o emulador detecta uma condicao interna impossivel, registra no log " +
+                        "[Assert] arquivo:linha e continua, em vez de fechar o app. Desligado = o app fecha no ponto exato " +
+                        "(util so para diagnostico: o relatorio de crash mostra qual assert foi).\n\n" +
+                        "Guarda do cache de buffers da GPU: limita pedidos de tamanho invalido e, se faltar memoria, " +
+                        "libera espaco e segue (pode haver um defeito visual pontual) em vez de dar SIGTRAP.\n\n" +
+                        "Pagina nula absorvente (Watch Dogs): leituras de ponteiro nulo devolvem 0 e gravacoes sao descartadas, " +
+                        "em vez de fechar o app. Precisa reiniciar o jogo.\n\n" +
+                        "Pipeline sem bloqueio: um desenho 'essencial' nao deixa a GPU parada esperando outro pipeline compilar " +
+                        "(evita o congelamento); o desenho some por instantes ate o pipeline ficar pronto.\n\n" +
+                        "Pipelines lentos por ultimo: shaders conhecidos por levar 10-26 s para compilar ficam no fim da fila " +
+                        "e sao pulados na pre-carga, para HUD e telas aparecerem antes.\n\n" +
+                        "Compilacao com prioridade menor: as threads que compilam shaders/pipelines usam menos CPU que o jogo. " +
+                        "Precisa reiniciar o jogo.\n\n" +
+                        "Freio de memoria do recompilador: quando a RAM livre do aparelho fica abaixo do limite escolhido, " +
+                        "o recompilador PPC para de gerar codigo novo (funcoes novas rodam no interpretador, mais devagar) para o " +
+                        "Android nao fechar o app por falta de memoria.\n\n" +
+                        "Quarentena inteligente: so grava um pipeline na quarentena quando o crash foi mesmo no driver Vulkan, " +
+                        "nao em codigo do emulador.\n\n" +
+                        "Logs de diagnostico extras: linhas [GP], [Readback], [Perf] pipelines e tamanho dos shaders lentos. " +
+                        "Ajudam a analisar problemas; custam quase nada."
+            ),
+        )
+        MandacaruToggle(
+            flag = NativeSettings.MandacaruFlag.SOFT_ASSERT,
+            label = "Assert suave",
+            description = "Ligado: registra [Assert] no log e continua. Desligado: o app fecha no assert (diagnostico).",
+        )
+        MandacaruToggle(
+            flag = NativeSettings.MandacaruFlag.BUFFER_CACHE_GUARD,
+            label = "Guarda do cache de buffers da GPU",
+            description = "Evita o crash por falta de memoria / pedido invalido no cache de buffers (Watch Dogs).",
+        )
+        MandacaruToggle(
+            flag = NativeSettings.MandacaruFlag.NULL_PAGE_ABSORBER,
+            label = "Pagina nula absorvente (Watch Dogs)",
+            description = "Ponteiro nulo do jogo nao fecha o app. Precisa reiniciar o jogo.",
+        )
+        MandacaruToggle(
+            flag = NativeSettings.MandacaruFlag.PIPELINE_NONBLOCKING,
+            label = "Pipeline sem bloqueio da GPU",
+            description = "A GPU nao congela esperando a compilacao de pipelines lentos.",
+        )
+        MandacaruToggle(
+            flag = NativeSettings.MandacaruFlag.PIPELINE_SLOW_LAST,
+            label = "Pipelines lentos por ultimo",
+            description = "Shaders pesados compilam depois dos leves (HUD e telas aparecem antes).",
+        )
+        MandacaruToggle(
+            flag = NativeSettings.MandacaruFlag.COMPILE_LOW_PRIORITY,
+            label = "Compilacao com prioridade menor",
+            description = "Threads de compilacao usam menos CPU que o jogo. Precisa reiniciar o jogo.",
+        )
+        MandacaruToggle(
+            flag = NativeSettings.MandacaruFlag.JIT_MEMORY_BRAKE,
+            label = "Freio de memoria do recompilador",
+            description = "Para de gerar codigo PPC novo quando a RAM livre fica abaixo do limite abaixo.",
+            onChanged = { jitBrakeEnabled = it },
+        )
+        SingleSelection(
+            label = tr("Limite de RAM livre do freio"),
+            initialChoice = NativeSettings::getMandacaruJitBrakeMB,
+            onChoiceChanged = NativeSettings::setMandacaruJitBrakeMB,
+            choiceToString = { "$it MB" },
+            enabled = jitBrakeEnabled,
+            choices = listOf(800, 1100, 1400, 1800),
+        )
+        MandacaruToggle(
+            flag = NativeSettings.MandacaruFlag.SMART_QUARANTINE,
+            label = "Quarentena inteligente",
+            description = "So poe pipeline na quarentena quando o crash foi no driver Vulkan.",
+        )
+        MandacaruToggle(
+            flag = NativeSettings.MandacaruFlag.EXTRA_DIAGNOSTICS,
+            label = "Logs de diagnostico extras",
+            description = "Linhas [GP], [Readback], [Perf] pipelines e tamanho dos shaders lentos.",
         )
         InfoDialogButton(
             title = tr("Render API"),

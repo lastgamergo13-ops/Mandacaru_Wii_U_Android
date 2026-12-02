@@ -24,9 +24,14 @@
 #endif
 #include <array>
 #include <unordered_map>
+#include <unordered_set>
+#include <atomic>
+#include <thread>
+#include <chrono>
 
 #if defined(__ANDROID__)
 void VkSlowPipelines_Record(uint64 vs, uint64 ps, uint64 gs, long long ms); // VulkanPipelineStableCache.cpp
+bool VkSlowPipelines_IsSlowVS(uint64 vs); // VulkanPipelineStableCache.cpp
 #endif
 
 // V11.37: guarda os hashes (VS/PS/GS) de cada PipelineCompiler para logar a criacao do pipeline.
@@ -40,6 +45,9 @@ namespace
 	std::mutex g_vkCreatePipelineMutex;
 #endif
 	std::unordered_map<const void*, std::array<uint64, 3>> g_pcHashes;
+#if defined(__ANDROID__)
+	std::unordered_set<const void*> g_slowQueued; // Mandacaru: requests da fila assincrona cujo VS e conhecido como lento (protegido por g_pcHashMutex)
+#endif
 }
 
 RendererShaderVk* rectsEmulationGS_generate(LatteDecompilerShader* vertexShader, const LatteContextRegister& latteRegister)
@@ -1064,6 +1072,8 @@ bool PipelineCompiler::Compile(bool forceCompile, bool isRenderThread, bool show
 		// Mandacaru: o desenho "essencial" (compilacao sincrona na thread da GPU, forceCompile=true) tambem usa nonBlockingCreate: no log do
 		// Poco F5 Pro a GPU ficou parada >9 s em mutex::lock() aqui porque uma thread assincrona segurava o mutex (pipeline de 17,9 s) e a
 		// tela de carregamento nunca sumia. Se ocupado, devolve false e o chamador enfileira a compilacao assincrona (o desenho e pulado).
+		if (nonBlockingCreate && pcHaveHashes && GetConfig().mandacaru_pipeline_slow_last.GetValue() && VkSlowPipelines_IsSlowVS(pcHashes[0]))
+			return false; // Mandacaru: VS lento (10-26 s): nunca compila na thread de render; vai para a fila assincrona (por ultimo)
 		if ((!forceCompile && isRenderThread) || nonBlockingCreate)
 		{
 			if (!createLock.try_lock())
@@ -1172,6 +1182,9 @@ static std::vector<std::thread> s_compileThreads;
 extern std::atomic<sint32> g_latteAsyncPipelinePending; // Mandacaru (diagnostico), definido em LattePerformanceMonitor.cpp
 static std::atomic_bool s_compileThreadsShutdownSignal{};
 static ConcurrentQueue<PipelineCompiler*> s_pipelineCompileRequests;
+#if defined(__ANDROID__)
+static std::atomic<sint32> s_pendingFastCompiles{ 0 }; // Mandacaru: pipelines NAO lentos esperando na fila
+#endif
 
 static void compilePipeline_thread(sint32 threadIndex)
 {
@@ -1180,7 +1193,8 @@ static void compilePipeline_thread(sint32 threadIndex)
 	AndroidCpu::AllowAllCores(); // thread auxiliar: pode usar todos os nucleos
 	// Mandacaru: prioridade um pouco menor (nice 5). No log do Poco F5 Pro os 2 compilePl + 2 vkShaderComp ficavam a 85-97% de CPU e
 	// disputavam os nucleos com as threads OSSched (PPC emulado) e a LatteThread; assim o jogo/emulacao tem preferencia sobre a compilacao.
-	setpriority(PRIO_PROCESS, (id_t)gettid(), 5);
+	if (GetConfig().mandacaru_compile_low_priority.GetValue()) // interruptor: Correcoes Mandacaru -> Compilacao com prioridade menor
+		setpriority(PRIO_PROCESS, (id_t)gettid(), 5);
 #endif
 #ifdef _WIN32
 	// to avoid starving the main cpu and render threads the pipeline compile threads run at lower priority
@@ -1193,6 +1207,30 @@ static void compilePipeline_thread(sint32 threadIndex)
 		PipelineCompiler* request = s_pipelineCompileRequests.pop();
 		if (!request)
 			continue;
+#if defined(__ANDROID__)
+		// Mandacaru: ordem da fila. Pipelines com VS conhecido como LENTO (10-26 s cada no Turnip) so comecam quando nao ha nenhum pipeline
+		// "rapido" esperando: como a criacao e serializada por um mutex global, um pipeline lento a frente bloqueava TODOS os outros (HUD, telas
+		// cheias, personagem) e os desenhos deles eram pulados por minutos (log: "desenhos pulados" subindo com 70-80 pipelines na fila).
+		{
+			bool slowRequest;
+			{
+				std::lock_guard<std::mutex> hl(g_pcHashMutex);
+				slowRequest = g_slowQueued.erase(request) != 0;
+			}
+			if (!slowRequest)
+				s_pendingFastCompiles.fetch_sub(1, std::memory_order_relaxed);
+			else if (GetConfig().mandacaru_pipeline_slow_last.GetValue() && s_pendingFastCompiles.load(std::memory_order_relaxed) > 0)
+			{
+				{
+					std::lock_guard<std::mutex> hl(g_pcHashMutex);
+					g_slowQueued.insert(request);
+				}
+				s_pipelineCompileRequests.push(request); // volta para o fim da fila
+				std::this_thread::sleep_for(std::chrono::milliseconds(2));
+				continue;
+			}
+		}
+#endif
 		request->Compile(true, false, true);
 		delete request;
 		g_latteAsyncPipelinePending.fetch_sub(1, std::memory_order_relaxed); // Mandacaru (diagnostico)
@@ -1251,5 +1289,23 @@ void PipelineCompiler::CompileThreadPool_Stop()
 void PipelineCompiler::CompileThreadPool_QueueCompilation(PipelineCompiler* v)
 {
 	g_latteAsyncPipelinePending.fetch_add(1, std::memory_order_relaxed); // Mandacaru (diagnostico)
+#if defined(__ANDROID__)
+	{
+		uint64 vsHash = 0;
+		{
+			std::lock_guard<std::mutex> hl(g_pcHashMutex);
+			auto hit = g_pcHashes.find(v);
+			if (hit != g_pcHashes.end())
+				vsHash = hit->second[0];
+		}
+		if (VkSlowPipelines_IsSlowVS(vsHash))
+		{
+			std::lock_guard<std::mutex> hl(g_pcHashMutex);
+			g_slowQueued.insert(v);
+		}
+		else
+			s_pendingFastCompiles.fetch_add(1, std::memory_order_relaxed);
+	}
+#endif
 	s_pipelineCompileRequests.push(v);
 }

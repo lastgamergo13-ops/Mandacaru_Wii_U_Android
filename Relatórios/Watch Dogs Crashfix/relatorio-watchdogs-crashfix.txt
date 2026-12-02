@@ -711,3 +711,112 @@ crash.
 
  ARQUIVOS ALTERADOS NESTA RODADA
     .github/workflows/mandacaru_wiiu.yml
+
+
+23. LOGS log_prev_20261201_191048 e _191914 (build b2be5cb6, com pagina nula absorvente) + screenshot HUD quebrado
+------------------------------------------------------------------------------------------------------------------
+ a) O APK novo rodou: "[Mem] pagina nula absorvente MAPEADA" aparece nos dois logs e NAO ha crash por ponteiro
+    nulo (os 3 SIGSEGV anteriores nao se repetiram). Packs: FPS Limit 25 + Crash fix V2; 0 conflitos.  [OBSERVADO]
+ b) AS DUAS SESSOES FORAM ENCERRADAS PELO ANDROID, sem bloco de crash: a 1a (19:08-19:10:48) com "Memory usage
+    jumped by 599MB in ~3s (now 2213MB)", RAM disponivel 537 MB, swap 1968/6143 MB, temp 84,6 C; a 2a
+    (19:11-19:19:14) com RSS 1,5 GB, RAM livre 892 MB, swap 2972/6143 MB. Compativel com morte por memoria
+    (lmkd). Sem sinal nao ha backtrace.                                                          [HIPOTESE]
+ c) CAUSA DO HUD/TEXTURAS QUEBRADAS (medida pelo contador novo "[Perf] pipelines"):               [OBSERVADO]
+      - 2a sessao em jogo: 208-223 draws/frame, 12-18 fps, e +976 a +1937 desenhos PULADOS a cada 5 s
+        (~17 por quadro), com 68-81 pipelines esperando na fila assincrona;
+      - pipelines pesados: 21 LENTOS (10-26 s cada); render n=675 (pre-carga na thread de GPU, media 347 ms,
+        max 22186 ms, 15 acima de 3 s) e async n=10 (media 10,8 s);
+      - os 4 minutos de "loading disk shader cache" (19:11:53-19:15:48) sao quase todos esses pipelines.
+    O tempo depende do VERTEX SHADER: VS dfb3201f7bd94850 = 10-14 s com qualquer PS; VS f32b2ace64b1e965 =
+    16-22 s com qualquer PS (e as variantes f32b36e6.., f32b2ade.., dfb92c3f.., f33136ee..).
+    Como a criacao e serializada por mutex global, um pipeline pesado na frente bloqueia todos os outros
+    (HUD, telas cheias, personagem); os desenhos deles sao pulados e o quadro antigo fica na tela: textos de
+    "USE"/"Climb" sobrepostos, logo e barra de carregamento que nao somem.                         [INFERENCIA forte]
+ d) CORRECAO (VulkanPipelineStableCache.cpp / VulkanPipelineCompiler.cpp):
+      - guarda tambem o conjunto de VS lentos (lido de <titulo>_vkslowpipelines.txt e atualizado a cada
+        pipeline >= 4 s); log "[Pipeline] lista de pipelines lentos: N conhecido(s), M vertex shader(s)";
+      - a PRE-CARGA pula todo pipeline cujo VS e lento (antes so pulava a trinca VS/PS/GS exata);
+      - FILA ASSINCRONA com prioridade: pipelines com VS lento so comecam quando nao ha nenhum pipeline
+        "rapido" esperando (os lentos voltam para o fim da fila); assim HUD/telas cheias/personagem ficam
+        prontos primeiro e o mundo pesado vai aparecendo depois;
+      - a thread de render nunca mais compila VS lento (Compile nao bloqueante devolve false -> fila).
+    Na 1a execucao depois de instalar o build a lista ainda esta vazia (ela e aprendida); a partir da 2a
+    ela vem do arquivo. NAO TESTADO.                                                               [PROPOSTA]
+ e) Limite: os pipelines pesados continuam levando 10-26 s cada; so mudou a ORDEM. Se o mundo ainda demorar
+    demais, a proxima alavanca e reduzir o custo do proprio shader (ex.: opcoes de compilacao do Turnip) e
+    a pressao de memoria que mata o app.
+
+ ARQUIVOS ALTERADOS NESTA RODADA
+    src/Cafe/HW/Latte/Renderer/Vulkan/VulkanPipelineStableCache.cpp
+    src/Cafe/HW/Latte/Renderer/Vulkan/VulkanPipelineCompiler.cpp
+
+
+24. PRESSAO DE MEMORIA (o que mata o app) E CUSTO DO SHADER NO TURNIP
+---------------------------------------------------------------------
+ a) MEMORIA - o que os logs do S20 FE (5,6 GB) mostram:                                         [OBSERVADO]
+      - "codigo nativo vivo" do JIT PPC cresce sem parar e nunca e liberado: 224 MB (19:15:57) -> 473 MB
+        (19:16:34) -> 635 MB -> 688 MB (19:18:57), com ~84 mil funcoes (30 mil compiladas + 54 mil do cache),
+        cerca de 8 KB por funcao; slabs de JIT de 16 MB: 46 (= 736 MB) quando o log termina;
+      - a sessao a frio (cache AOT vazio) enfileirou 55 mil -> 77 mil funcoes em 10 s e o log registra
+        "Memory usage jumped by 599MB in ~3s (now 2213MB)" logo antes de o app sumir;
+      - swap 1,9 -> 3,0 GB, RAM livre (MemAvailable) 1800 -> 794 MB; os dois encerramentos aconteceram com
+        537 MB e ~890 MB livres, acima do limiar "Low" (512 MB) do AndroidMemoryManager, entao o gerenciador
+        antigo nao chegava a agir antes do lmkd do Android.
+ b) CORRECAO DE MEMORIA (PPCRecompiler.cpp): FREIO DE MEMORIA DO RECOMPILADOR. Se a RAM livre
+    (/proc/meminfo MemAvailable, lida no maximo 1x/s) cai abaixo de 1100 MB, a thread do recompilador PARA
+    de compilar funcoes novas (continuam no interpretador, mais devagar); volta quando passa de 1400 MB.
+    Logs: "[Recompilador] FREIO DE MEMORIA LIGADO (#n): RAM livre X MB, codigo nativo vivo Y MB, fila Z" e
+    "... DESLIGADO". Para desligar: arquivo vazio recompiler_no_brake.txt na pasta de dados.
+    Custo: com o freio ligado a CPU emulada fica mais lenta (mais interpretador). Limiares escolhidos a
+    partir dos logs; NAO testado em jogo. Se o app AINDA for morto com o freio ligado, o proximo passo e
+    teto de codigo nativo (ex.: parar em ~450 MB) e/ou limitar threads de compilacao.             [PROPOSTA]
+ c) CUSTO DO SHADER NO TURNIP - o que NAO consegui fazer: o GLSL ja passa pelo otimizador do glslang
+    (disableOptimizer=false, optimizeSize=true) e o SPIRV-Tools-opt esta linkado, mas nao ha como medir
+    daqui qual passe/variavel de ambiente do Turnip reduz de 10-26 s para algo aceitavel; mexer as cegas no
+    SPIR-V pode quebrar a correcao dos shaders. Em vez de chutar, o log agora mostra o tamanho:
+      "[Pipeline] LENTO: VS=.. PS=.. levou N ms; ... | VS: spirv=X palavras glsl=Y bytes | PS: ..."
+    (VulkanPipelineStableCache.cpp + RendererShaderVk.cpp). Com isso da para ver se os VS lentos
+    (dfb3201f7bd94850, f32b2ace64b1e965, ...) sao mesmo gigantes (muito acima dos rapidos) e decidir entre:
+    otimizar o SPIR-V (spirv-opt, desenrolar menos loops), simplificar o GLSL gerado (arrays de uniformes com
+    indice dinamico) ou outra opcao do driver.                                                    [PROXIMO PASSO]
+ d) Mudancas de ordem ja entregues (secao 23) continuam: lentos por ultimo, pre-carga pula VS lento.
+
+ ARQUIVOS ALTERADOS NESTA RODADA
+    src/Cafe/HW/Espresso/Recompiler/PPCRecompiler.cpp
+    src/Cafe/HW/Latte/Renderer/Vulkan/RendererShaderVk.cpp
+    src/Cafe/HW/Latte/Renderer/Vulkan/VulkanPipelineStableCache.cpp
+
+
+25. INTERRUPTORES NO APP PARA TODAS AS FUNCOES NOVAS (sem criar arquivos na pasta do jogo)
+-----------------------------------------------------------------------------------------
+ Pedido: toda funcao nova deve ter botao de ligar/desligar e nao pode exigir arquivo manual (assert_fatal.txt,
+ recompiler_no_brake.txt). Agora existe a secao "Correcoes Mandacaru" em Configuracoes -> Experimental/Hackers
+ (logo abaixo de "Logs e Diagnostico"), com uma explicacao ("O que faz") e estes interruptores, TODOS LIGADOS
+ por padrao e gravados no settings.xml (chaves mandacaru_*):
+   1. Assert suave                         mandacaru_soft_assert           (desligado = assert fatal, SIGTRAP no ponto exato)
+   2. Guarda do cache de buffers da GPU    mandacaru_buffer_cache_guard    (desligado = asserts originais do Cemu)
+   3. Pagina nula absorvente (Watch Dogs)  mandacaru_null_page_absorber    (precisa reiniciar o jogo)
+   4. Pipeline sem bloqueio da GPU         mandacaru_pipeline_nonblocking  (desligado = compilacao sincrona original)
+   5. Pipelines lentos por ultimo          mandacaru_pipeline_slow_last    (fila priorizada + pre-carga pula VS lento)
+   6. Compilacao com prioridade menor      mandacaru_compile_low_priority  (nice 5; precisa reiniciar o jogo)
+   7. Freio de memoria do recompilador     mandacaru_jit_memory_brake      + seletor "Limite de RAM livre" 800/1100/1400/1800 MB
+                                           (mandacaru_jit_brake_mb; volta a compilar em limite + 300 MB)
+   8. Quarentena inteligente               mandacaru_smart_quarantine      (desligado = quarentena sempre, como antes)
+   9. Logs de diagnostico extras           mandacaru_extra_diagnostics     ([GP], [Readback], [Perf] pipelines, tamanho de shader lento)
+ Os arquivos assert_fatal.txt e recompiler_no_brake.txt NAO sao mais lidos (substituidos pelos interruptores 1 e 7).
+ O Crash fix V2 e os packs de resolucao ja tem interruptor propria na tela de graphic packs.
+ Implementacao: config/CemuConfig.h/.cpp (ConfigValue), NativeSettings.cpp (JNI getMandacaruFlag/setMandacaruFlag/
+ get-setMandacaruJitBrakeMB), NativeSettings.kt (MandacaruFlag.*), ExperimentalSettingsScreen.kt (MandacaruToggle).
+ Quase todos valem na hora (a config e lida a cada uso); 3 e 6 so no proximo inicio do jogo.   NAO COMPILADO/TESTADO.
+
+ ARQUIVOS ALTERADOS NESTA RODADA
+    src/config/CemuConfig.h, src/config/CemuConfig.cpp
+    src/Common/ExceptionHandler/ExceptionHandler_posix.cpp
+    src/Cafe/HW/Espresso/Recompiler/PPCRecompiler.cpp
+    src/Cafe/HW/MMU/MMU.cpp
+    src/Cafe/HW/Latte/Core/LatteBufferCache.cpp, LatteTexture.cpp, LatteThread.cpp, LattePerformanceMonitor.cpp
+    src/Cafe/HW/Latte/Renderer/Vulkan/VulkanPipelineCompiler.cpp, VulkanPipelineStableCache.cpp, VulkanRendererCore.cpp,
+        RendererShaderVk.cpp, TextureReadbackVk.cpp
+    src/android/app/src/main/cpp/NativeSettings.cpp
+    src/android/app/src/main/java/info/cemu/cemu/nativeinterface/NativeSettings.kt
+    src/android/app/src/main/java/info/cemu/cemu/settings/experimental/ExperimentalSettingsScreen.kt

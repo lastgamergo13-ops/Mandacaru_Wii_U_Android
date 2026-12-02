@@ -97,6 +97,11 @@ public:
 		// arvore (ja foi removido), nao ha o que remover: registra e sai sem tocar em nenhum outro no. (log do Poco F5 Pro: LatteBufferCache.cpp:97)
 		if (!valueNode || valueNode->rangeBegin != rangeBegin || valueNode->rangeEnd != rangeEnd)
 		{
+			if (!GetConfig().mandacaru_buffer_cache_guard.GetValue())
+			{
+				cemu_assert(valueNode); // interruptor desligado: asserts originais
+				cemu_assert(valueNode->rangeBegin == rangeBegin && valueNode->rangeEnd == rangeEnd);
+			}
 			static uint32 s_removeMissCount = 0;
 			if (s_removeMissCount < 20 || (s_removeMissCount % 1000) == 0)
 				cemuLog_log(LogType::Force, "[BufferCache] RemoveRange: range {:08x}-{:08x} nao esta na arvore (achado: {}); remocao ignorada (#{})", (uint32)rangeBegin, (uint32)rangeEnd, valueNode ? fmt::format("{:08x}-{:08x}", (uint32)valueNode->rangeBegin, (uint32)valueNode->rangeEnd) : std::string("nenhum"), s_removeMissCount);
@@ -1539,6 +1544,14 @@ public:
 				CleanupCacheAggressive(rangeBegin, rangeEnd);
 				if (!newRange->allocateCacheMemory())
 				{
+					if (!GetConfig().mandacaru_buffer_cache_guard.GetValue())
+					{
+						// interruptor desligado: comportamento original do Cemu
+						cemuLog_log(LogType::Force, "Failed to free enough memory in GPU buffer");
+						cemu_assert(false);
+					}
+					else
+					{
 					// Mandacaru: antes isto era cemu_assert(false) = SIGTRAP (crash do WATCH DOGS). Agora escala em 3 etapas.
 					uint32 heapSizeNow = 0, allocNow = 0, allocCountNow = 0;
 					g_gpuBufferHeap->getStats(heapSizeNow, allocNow, allocCountNow);
@@ -1558,6 +1571,7 @@ public:
 							cemuLog_log(LogType::Force, "[BufferCache] AINDA sem memoria para {} KB: o draw usara um buffer vazio (defeito visual possivel, sem crash)", (rangeEnd - rangeBegin + 1023) / 1024);
 							newRange->m_isDummy = true;
 						}
+					}
 					}
 				}
 			}
@@ -1598,6 +1612,8 @@ void LatteBufferCache_removeSingleNodeFromTree(BufferCacheNode* node)
 //  3) pedido maior que metade do heap (nunca cabe; antes derrubava com assert de falta de memoria).
 static uint32 LatteBufferCache_normalizeRequestSize(MPTR physAddress, uint32 size)
 {
+	if (!GetConfig().mandacaru_buffer_cache_guard.GetValue())
+		return size; // interruptor desligado: comportamento original
 	if (size == 0)
 		size = 1;
 	if (physAddress < 0xFFFFFC00u && (uint64)physAddress + size > 0xFFFFFC00ull)

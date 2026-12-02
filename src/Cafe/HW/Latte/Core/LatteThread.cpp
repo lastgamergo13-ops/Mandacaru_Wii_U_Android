@@ -1,4 +1,5 @@
 #if defined(__ANDROID__)
+#include "config/CemuConfig.h"
 #include "Common/AndroidCpuAffinity.h"
 #endif
 #include "Cafe/HW/Latte/ISA/RegDefines.h"
@@ -217,6 +218,7 @@ int Latte_ThreadEntry()
 			}
 		}
 	}
+	if (GetConfig().mandacaru_extra_diagnostics.GetValue()) // interruptor: Correcoes Mandacaru -> Logs de diagnostico extras
 	// Mandacaru (diagnostico): varios packs redefinindo o MESMO tamanho de textura. A ultima regra que casa vence (ver LatteTexture.cpp),
 	// entao combinar packs de resolucao/sombra/pos-processamento pode dar graficos quebrados. Registra cada tamanho com mais de um pack.
 	{

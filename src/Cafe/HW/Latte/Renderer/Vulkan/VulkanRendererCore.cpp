@@ -270,10 +270,19 @@ PipelineInfo* VulkanRenderer::draw_createGraphicsPipeline(uint32 indexCount)
 #if defined(__ANDROID__)
 		// Mandacaru: nao bloqueia a thread da GPU esperando o mutex de criacao de pipelines (segurado por threads assincronas por ate ~18 s
 		// no Adreno). Se estiver ocupado, enfileira a compilacao assincrona e este desenho e pulado ate o pipeline ficar pronto.
-		if (pipelineCompiler->Compile(true, true, true, true) == false)
-			PipelineCompiler::CompileThreadPool_QueueCompilation(pipelineCompiler);
+		if (GetConfig().mandacaru_pipeline_nonblocking.GetValue())
+		{
+			if (pipelineCompiler->Compile(true, true, true, true) == false)
+				PipelineCompiler::CompileThreadPool_QueueCompilation(pipelineCompiler);
+			else
+				delete pipelineCompiler;
+		}
 		else
+		{
+			// interruptor desligado: compilacao sincrona original (pode congelar a GPU esperando o mutex de criacao)
+			pipelineCompiler->Compile(true, true, true);
 			delete pipelineCompiler;
+		}
 #else
 		pipelineCompiler->Compile(true, true, true);
 		delete pipelineCompiler;
@@ -1516,7 +1525,7 @@ void VulkanRenderer::draw_execute_first(uint32 baseVertex, uint32 baseInstance, 
 	if (vkObjPipeline->GetPipeline() == VK_NULL_HANDLE)
 	{
 		// invalid/uninitialized pipeline
-		g_latteDrawsSkippedNoPipeline.fetch_add(1, std::memory_order_relaxed); // Mandacaru (diagnostico)
+		g_latteDrawsSkippedNoPipeline.fetch_add(1, std::memory_order_relaxed); // Mandacaru (diagnostico; o contador e barato, so a linha de log depende do interruptor)
 		m_state.activeVertexDS = nullptr;
 		return;
 	}

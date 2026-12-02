@@ -246,6 +246,8 @@ static bool s_nullPageAbsorberMapped = false;
 
 static bool memory_isNullPageAbsorberTitle()
 {
+	if (!GetConfig().mandacaru_null_page_absorber.GetValue())
+		return false; // interruptor desligado (Experimental/Hackers -> Correcoes Mandacaru)
 	const uint64 titleId = CafeSystem::GetForegroundTitleId();
 	return (titleId >> 12) == 0x0005000010142ULL; // Watch Dogs (USA/EUR/JPN)
 }

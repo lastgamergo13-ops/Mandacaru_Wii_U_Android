@@ -16,6 +16,9 @@
 #include <glslang/Public/ShaderLang.h>
 #include <glslang/SPIRV/GlslangToSpv.h>
 #include "util/helpers/helpers.h"
+#if defined(__ANDROID__)
+void VkShaderSizes_Record(uint64 hash, uint32 spirvWords, uint32 glslBytes); // VulkanPipelineStableCache.cpp
+#endif
 
 bool s_isLoadingShadersVk{ false };
 class FileCache* s_spirvCache{nullptr};
@@ -166,7 +169,8 @@ public:
 		SetThreadName("vkShaderComp");
 #if defined(__ANDROID__)
 	AndroidCpu::AllowAllCores(); // thread auxiliar: pode usar todos os nucleos
-	setpriority(PRIO_PROCESS, (id_t)gettid(), 5); // Mandacaru: cede CPU as threads do jogo (ver compilePl)
+	if (GetConfig().mandacaru_compile_low_priority.GetValue())
+		setpriority(PRIO_PROCESS, (id_t)gettid(), 5); // Mandacaru: cede CPU as threads do jogo (ver compilePl)
 #endif
 		while (m_threadsActive.load(std::memory_order::relaxed))
 		{
@@ -254,6 +258,10 @@ void RendererShaderVk::CreateVkShaderModule(std::span<uint32> spirvBuffer)
 		cemuLog_log(LogType::Force, "Vulkan: Shader error");
 		throw std::runtime_error(fmt::format("Failed to create shader module: {}", result));
 	}
+#if defined(__ANDROID__)
+	if (m_isGameShader && GetConfig().mandacaru_extra_diagnostics.GetValue())
+		VkShaderSizes_Record(m_baseHash, (uint32)spirvBuffer.size(), (uint32)m_glslCode.size()); // Mandacaru (diagnostico): tamanho do shader, usado no log de pipelines lentos
+#endif
 
 	// set debug name
 	if (vkr->IsDebugMarkersEnabled())

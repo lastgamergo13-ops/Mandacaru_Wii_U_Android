@@ -518,6 +518,19 @@ struct CemuConfig
 	ConfigValue<bool> memory_usage_brake{ false };
 	ConfigValue<sint32> memory_ceiling_mb{ 4096 };
 
+	// ---- Mandacaru: correcoes e diagnosticos com interruptor proprio (Android: Experimental/Hackers -> "Correcoes Mandacaru") ----
+	// Todas LIGADAS por padrao. Substituem os antigos arquivos assert_fatal.txt / recompiler_no_brake.txt na pasta de dados.
+	ConfigValue<bool> mandacaru_soft_assert{ true };            // assert do emulador: registra no log e continua (desligado = assert fatal, SIGTRAP)
+	ConfigValue<bool> mandacaru_buffer_cache_guard{ true };     // cache de buffers da GPU: limita pedidos invalidos, sem assert de falta de memoria
+	ConfigValue<bool> mandacaru_null_page_absorber{ true };     // Watch Dogs: paginas 0x0-0xFFFF viram memoria zerada (ponteiro nulo nao derruba o app)
+	ConfigValue<bool> mandacaru_pipeline_nonblocking{ true };   // desenho "essencial" nao espera o mutex de criacao de pipelines na thread da GPU
+	ConfigValue<bool> mandacaru_pipeline_slow_last{ true };     // pipelines com VS lento: pre-carga pula e a fila assincrona os deixa por ultimo
+	ConfigValue<bool> mandacaru_compile_low_priority{ true };   // threads de compilacao de shaders/pipelines com prioridade menor (nice 5)
+	ConfigValue<bool> mandacaru_jit_memory_brake{ true };       // recompilador PPC para de compilar funcoes novas quando a RAM livre esta baixa
+	ConfigValue<sint32> mandacaru_jit_brake_mb{ 1100 };         // RAM livre (MB) abaixo da qual o freio liga (volta em +300 MB)
+	ConfigValue<bool> mandacaru_smart_quarantine{ true };       // quarentena de pipeline so quando o crash foi no driver (nao no emulador)
+	ConfigValue<bool> mandacaru_extra_diagnostics{ true };      // logs extras: [GP] TextureRedefine, [Readback], [Perf] pipelines, tamanho de shader lento
+
 	// graphics
 	ConfigValue<GraphicAPI> graphic_api{ kDefaultGraphicsAPI };
 	std::array<uint8, 16> legacy_graphic_device_uuid{}; // placeholder option for backwards compatibility with settings from 2.6 and before (renamed to "vkDevice")

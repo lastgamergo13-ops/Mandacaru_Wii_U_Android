@@ -1,4 +1,5 @@
 #if defined(__ANDROID__)
+#include "config/CemuConfig.h"
 #include "Common/AndroidCpuAffinity.h"
 #endif
 #include "Cafe/HW/Espresso/Interpreter/PPCInterpreterInternal.h"
@@ -6,6 +7,9 @@
 #include <fstream>
 #include <vector>
 #include <cstdio>
+#include <cstring>
+#include <cstdlib>
+#include <filesystem>
 #include <algorithm>
 #include <atomic>
 #include <mutex>
@@ -631,6 +635,69 @@ void PPCRecompiler_recompileAtAddress(uint32 address)
 	PPCRecompiler_makeRecompiledFunctionActive(address, range, func, functionEntryPoints);
 }
 
+#if defined(__ANDROID__)
+// ---------------------------------------------------------------------------------------------------------------------
+// Mandacaru: FREIO DE MEMORIA DO RECOMPILADOR. Nos logs do S20 FE (5,6 GB) o codigo nativo gerado pelo JIT cresceu para ~690 MB em poucos
+// minutos (84 mil funcoes, ~8 KB cada) e o Android encerrou o app sem sinal com 540-890 MB de RAM livre e 3 GB de swap em uso
+// ("Memory usage jumped by 599MB in ~3s" na sessao a frio, fila do recompilador de 55 mil -> 77 mil funcoes). O codigo nativo nao e
+// liberado, so cresce. Quando a RAM livre do aparelho cai abaixo de 1100 MB o recompilador PARA de compilar funcoes novas (elas continuam
+// rodando no interpretador, mais devagar, mas o app nao e morto); volta quando a RAM livre sobe acima de 1400 MB.
+// Liga/desliga e limite em MB: app -> Experimental/Hackers -> Correcoes Mandacaru -> Freio de memoria do recompilador.
+// ---------------------------------------------------------------------------------------------------------------------
+static uint64 Android_ReadMemAvailableMB()
+{
+	FILE* f = fopen("/proc/meminfo", "r");
+	if (!f)
+		return 0;
+	char line[160];
+	uint64 kb = 0;
+	while (fgets(line, sizeof(line), f))
+	{
+		if (strncmp(line, "MemAvailable:", 13) == 0)
+		{
+			kb = strtoull(line + 13, nullptr, 10);
+			break;
+		}
+	}
+	fclose(f);
+	return kb / 1024;
+}
+
+static bool Android_RecompilerMemoryBrake()
+{
+	static bool s_braking = false;
+	static uint32 s_brakeCount = 0;
+	static auto s_lastCheck = std::chrono::steady_clock::time_point{};
+	// interruptor no app: Experimental/Hackers -> "Correcoes Mandacaru" -> Freio de memoria do recompilador (+ limite em MB)
+	if (!GetConfig().mandacaru_jit_memory_brake.GetValue())
+	{
+		s_braking = false;
+		return false;
+	}
+	const uint64 brakeOnMB = (uint64)std::clamp<sint32>(GetConfig().mandacaru_jit_brake_mb.GetValue(), 600, 3000);
+	const uint64 brakeOffMB = brakeOnMB + 300;
+	const auto now = std::chrono::steady_clock::now();
+	if (now - s_lastCheck < std::chrono::milliseconds(1000))
+		return s_braking;
+	s_lastCheck = now;
+	const uint64 availMB = Android_ReadMemAvailableMB();
+	if (availMB == 0)
+		return s_braking;
+	if (!s_braking && availMB < brakeOnMB)
+	{
+		s_braking = true;
+		s_brakeCount++;
+		cemuLog_log(LogType::Force, "[Recompilador] FREIO DE MEMORIA LIGADO (#{}): RAM livre {} MB < {} MB, codigo nativo vivo {:.0f} MB, fila {}. Funcoes novas ficam no interpretador ate a RAM livre passar de {} MB.", s_brakeCount, availMB, brakeOnMB, s_recStats.liveCodeBytes.load() / 1048576.0, s_ppcRecompilerState.targetQueue.size(), brakeOffMB);
+	}
+	else if (s_braking && availMB > brakeOffMB)
+	{
+		s_braking = false;
+		cemuLog_log(LogType::Force, "[Recompilador] freio de memoria DESLIGADO: RAM livre {} MB", availMB);
+	}
+	return s_braking;
+}
+#endif
+
 void PPCRecompiler_thread()
 {
 	SetThreadName("PPCRecompiler");
@@ -652,6 +719,13 @@ void PPCRecompiler_thread()
 		// 3) if yes -> calculate size, gather all entry points, recompile and update jump table
 		while (true)
 		{
+#if defined(__ANDROID__)
+			if (Android_RecompilerMemoryBrake())
+			{
+				std::this_thread::sleep_for(std::chrono::milliseconds(250));
+				break; // volta ao laco externo (checa o sinal de parada) sem compilar
+			}
+#endif
 			s_ppcRecompilerState.recompilerSpinlock.lock();
 			if (s_ppcRecompilerState.targetQueue.empty())
 			{

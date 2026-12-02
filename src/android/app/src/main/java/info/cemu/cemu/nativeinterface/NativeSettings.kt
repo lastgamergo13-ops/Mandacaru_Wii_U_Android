@@ -575,4 +575,29 @@ object NativeSettings {
 
     @JvmStatic
     external fun setSkipDepthOnlyDraws(value: Boolean)
+
+    // Mandacaru: interruptores das correcoes (Experimental/Hackers -> "Correcoes Mandacaru"). Todos LIGADOS por padrao.
+    object MandacaruFlag {
+        const val SOFT_ASSERT = 0
+        const val BUFFER_CACHE_GUARD = 1
+        const val NULL_PAGE_ABSORBER = 2
+        const val PIPELINE_NONBLOCKING = 3
+        const val PIPELINE_SLOW_LAST = 4
+        const val COMPILE_LOW_PRIORITY = 5
+        const val JIT_MEMORY_BRAKE = 6
+        const val SMART_QUARANTINE = 7
+        const val EXTRA_DIAGNOSTICS = 8
+    }
+
+    @JvmStatic
+    external fun getMandacaruFlag(index: Int): Boolean
+
+    @JvmStatic
+    external fun setMandacaruFlag(index: Int, value: Boolean)
+
+    @JvmStatic
+    external fun getMandacaruJitBrakeMB(): Int
+
+    @JvmStatic
+    external fun setMandacaruJitBrakeMB(mb: Int)
 }

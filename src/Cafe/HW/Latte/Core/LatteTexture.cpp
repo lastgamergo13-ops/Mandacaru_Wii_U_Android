@@ -1,4 +1,5 @@
 #include "Cafe/HW/Latte/Core/Latte.h"
+#include "config/CemuConfig.h"
 #include "Cafe/HW/Latte/Core/LatteShader.h"
 #include "Cafe/HW/Latte/Core/LattePerformanceMonitor.h"
 #include "Cafe/HW/Latte/Core/LatteTexture.h"
@@ -1322,7 +1323,7 @@ LatteTexture::LatteTexture(Latte::E_DIM dim, MPTR physAddress, MPTR physMipAddre
 	}
 	// Mandacaru (diagnostico): registra uma vez por combinacao a textura que foi redefinida por graphic pack. Com varios packs ativos a
 	// ULTIMA regra que casa vence (as anteriores sao sobrescritas); "CONFLITO" = mais de uma regra casou nesta textura.
-	if (gpRuleMatches > 0)
+	if (gpRuleMatches > 0 && GetConfig().mandacaru_extra_diagnostics.GetValue())
 	{
 		static std::mutex s_gpLogMutex;
 		static std::unordered_set<uint64> s_gpLogged;

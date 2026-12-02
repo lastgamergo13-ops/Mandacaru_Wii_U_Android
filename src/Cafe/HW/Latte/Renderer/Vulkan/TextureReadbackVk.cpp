@@ -1,4 +1,5 @@
 #include "Cafe/HW/Latte/Renderer/Vulkan/VulkanRenderer.h"
+#include "config/CemuConfig.h"
 #include "Cafe/HW/Latte/Renderer/Vulkan/VulkanTextureReadback.h"
 #include "Cafe/HW/Latte/Renderer/Vulkan/LatteTextureVk.h"
 #include <atomic>
@@ -91,6 +92,9 @@ uint32 LatteTextureReadbackInfoVk::GetImageSize(LatteTextureView* textureView)
 	{
 		// Mandacaru (diagnostico): antes so o formato; agora tamanho, endereco, tile e contagem por formato (limitado para nao inundar o log).
 		// Formatos 0x31/0x431/0x33/0x433 sao BC1/BC3: a GPU modificou uma textura comprimida e a CPU leu a memoria dela depois.
+		if (!GetConfig().mandacaru_extra_diagnostics.GetValue())
+			cemuLog_log(LogType::Force, "Unsupported texture readback format {:04x}", (uint32)textureView->format);
+		else
 		{
 			static std::atomic<uint32> s_unsupportedReadbackCount{ 0 };
 			const uint32 n = s_unsupportedReadbackCount.fetch_add(1) + 1;
