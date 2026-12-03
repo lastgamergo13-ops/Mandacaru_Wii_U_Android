@@ -169,7 +169,7 @@ public:
 		SetThreadName("vkShaderComp");
 #if defined(__ANDROID__)
 	AndroidCpu::AllowAllCores(); // thread auxiliar: pode usar todos os nucleos
-	if (GetConfig().mandacaru_compile_low_priority.GetValue())
+	if (GetConfig().mandacaru_compile_low_priority.GetValue() && !GetConfig().mandacaru_precompile_all.GetValue())
 		setpriority(PRIO_PROCESS, (id_t)gettid(), 5); // Mandacaru: cede CPU as threads do jogo (ver compilePl)
 #endif
 		while (m_threadsActive.load(std::memory_order::relaxed))

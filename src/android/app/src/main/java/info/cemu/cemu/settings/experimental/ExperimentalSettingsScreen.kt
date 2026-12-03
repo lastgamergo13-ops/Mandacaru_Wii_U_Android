@@ -114,6 +114,9 @@ fun ExperimentalSettingsScreen(navigateBack: () -> Unit, goToQualityOfLifeSettin
                         "Precisa reiniciar o jogo; os dados lixo continuam existindo, entao pode haver defeito visual.\n\n" +
                         "Pipeline sem bloqueio: um desenho 'essencial' nao deixa a GPU parada esperando outro pipeline compilar " +
                         "(evita o congelamento); o desenho some por instantes ate o pipeline ficar pronto.\n\n" +
+                        "Pre-compilar tudo antes de entrar (DESLIGADO por padrao): a tela de carregamento compila todos os pipelines " +
+                        "do cache, inclusive os lentos, em vez de pula-los. A 1a vez demora bem mais (varios minutos), mas o jogo " +
+                        "tende a ter menos desenhos faltando depois de entrar. Use com o aparelho carregando e frio.\n\n" +
                         "Pipelines lentos por ultimo: shaders conhecidos por levar 10-26 s para compilar ficam no fim da fila " +
                         "e sao pulados na pre-carga, para HUD e telas aparecerem antes.\n\n" +
                         "Compilacao com prioridade menor: as threads que compilam shaders/pipelines usam menos CPU que o jogo. " +
@@ -151,6 +154,11 @@ fun ExperimentalSettingsScreen(navigateBack: () -> Unit, goToQualityOfLifeSettin
             flag = NativeSettings.MandacaruFlag.PIPELINE_NONBLOCKING,
             label = "Pipeline sem bloqueio da GPU",
             description = "A GPU nao congela esperando a compilacao de pipelines lentos.",
+        )
+        MandacaruToggle(
+            flag = NativeSettings.MandacaruFlag.PRECOMPILE_ALL,
+            label = "Pre-compilar tudo antes de entrar",
+            description = "Desligado por padrao. Ligado: compila todos os pipelines do cache (inclusive os lentos) na tela de carregamento. A 1a vez demora.",
         )
         MandacaruToggle(
             flag = NativeSettings.MandacaruFlag.PIPELINE_SLOW_LAST,

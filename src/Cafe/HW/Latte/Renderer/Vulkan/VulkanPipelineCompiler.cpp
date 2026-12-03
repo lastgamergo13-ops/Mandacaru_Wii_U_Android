@@ -1193,7 +1193,7 @@ static void compilePipeline_thread(sint32 threadIndex)
 	AndroidCpu::AllowAllCores(); // thread auxiliar: pode usar todos os nucleos
 	// Mandacaru: prioridade um pouco menor (nice 5). No log do Poco F5 Pro os 2 compilePl + 2 vkShaderComp ficavam a 85-97% de CPU e
 	// disputavam os nucleos com as threads OSSched (PPC emulado) e a LatteThread; assim o jogo/emulacao tem preferencia sobre a compilacao.
-	if (GetConfig().mandacaru_compile_low_priority.GetValue()) // interruptor: Correcoes Mandacaru -> Compilacao com prioridade menor
+	if (GetConfig().mandacaru_compile_low_priority.GetValue() && !GetConfig().mandacaru_precompile_all.GetValue()) // interruptor: Correcoes Mandacaru -> Compilacao com prioridade menor (nao aplica na pre-compilacao completa)
 		setpriority(PRIO_PROCESS, (id_t)gettid(), 5);
 #endif
 #ifdef _WIN32

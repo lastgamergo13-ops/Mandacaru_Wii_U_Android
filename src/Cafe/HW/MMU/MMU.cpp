@@ -251,6 +251,7 @@ static bool s_invalidAccessAbsorberMapped = false;
 struct MMUAbsorberHole { uint32 base; uint32 size; };
 static const MMUAbsorberHole s_absorberHoles[] = {
 	{ 0x50000000, 0x50000000 }, // 0x50000000-0x9FFFFFFF (entre MEM2 e OVERLAY)
+	{ 0xA0000000, 0x1C000000 }, // 0xA0000000-0xBBFFFFFF (faixa OVERLAY, opcional: so e mapeada de verdade se o jogo a pedir; acessos lixo 0xa31cd9f8 e 0xaaa8a038 caem aqui)
 	{ 0xBC000000, 0x24000000 }, // 0xBC000000-0xDFFFFFFF (entre OVERLAY e FGBUCKET)
 };
 
@@ -284,7 +285,7 @@ static void memory_mapInvalidAccessAbsorber()
 	}
 	s_invalidAccessAbsorberMapped = mappedHoles > 0;
 	if (mappedHoles > 0)
-		cemuLog_log(LogType::Force, "[Mem] absorvedor de acessos invalidos MAPEADO (Watch Dogs): {} buraco(s) 0x50000000-0x9FFFFFFF / 0xBC000000-0xDFFFFFFF leem 0 e as gravacoes ficam em paginas privadas, em vez de derrubar o app", mappedHoles);
+		cemuLog_log(LogType::Force, "[Mem] absorvedor de acessos invalidos MAPEADO (Watch Dogs): {} buraco(s) 0x50000000-0xDFFFFFFF leem 0 e as gravacoes ficam em paginas privadas, em vez de derrubar o app", mappedHoles);
 }
 
 static void memory_mapNullPageAbsorber()

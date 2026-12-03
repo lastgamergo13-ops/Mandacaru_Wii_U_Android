@@ -524,6 +524,7 @@ struct CemuConfig
 	ConfigValue<bool> mandacaru_buffer_cache_guard{ true };     // cache de buffers da GPU: limita pedidos invalidos, sem assert de falta de memoria
 	ConfigValue<bool> mandacaru_null_page_absorber{ true };     // Watch Dogs: paginas 0x0-0xFFFF viram memoria zerada (ponteiro nulo nao derruba o app)
 	ConfigValue<bool> mandacaru_invalid_access_absorber{ true }; // Watch Dogs: enderecos invalidos ALTOS (0x50000000-0xA0000000 e 0xBC000000-0xE0000000) viram memoria zerada
+	ConfigValue<bool> mandacaru_precompile_all{ false };         // pre-carga compila TODOS os pipelines do cache (inclusive os lentos) antes de entrar no jogo; 1a vez demora
 	ConfigValue<bool> mandacaru_pipeline_nonblocking{ true };   // desenho "essencial" nao espera o mutex de criacao de pipelines na thread da GPU
 	ConfigValue<bool> mandacaru_pipeline_slow_last{ true };     // pipelines com VS lento: pre-carga pula e a fila assincrona os deixa por ultimo
 	ConfigValue<bool> mandacaru_compile_low_priority{ true };   // threads de compilacao de shaders/pipelines com prioridade menor (nice 5)

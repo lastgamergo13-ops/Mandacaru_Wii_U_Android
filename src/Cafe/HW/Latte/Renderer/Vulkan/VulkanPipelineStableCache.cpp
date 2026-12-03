@@ -186,6 +186,17 @@ bool VulkanPipelineStableCache::UpdateLoading(uint32& pipelinesLoadedTotal, uint
 {
 	pipelinesLoadedTotal = g_vkCacheState.pipelinesLoaded;
 	pipelinesMissingShaders = 0;
+	if (GetConfig().mandacaru_precompile_all.GetValue())
+	{
+		// Mandacaru: progresso da pre-compilacao completa a cada ~15 s (o log fica visivel mesmo se a espera for longa)
+		static auto s_lastProgressLog = std::chrono::steady_clock::now();
+		const auto now = std::chrono::steady_clock::now();
+		if (now - s_lastProgressLog >= std::chrono::seconds(15))
+		{
+			s_lastProgressLog = now;
+			cemuLog_log(LogType::Force, "[Pipeline] pre-compilacao completa: {} compilados / {} na fila / ate o indice {} de {} (nada e pulado)", (uint32)g_vkCacheState.pipelinesLoaded, (uint32)g_vkCacheState.pipelinesQueued, (uint32)g_vkCacheState.pipelineLoadIndex, (uint32)g_vkCacheState.pipelineMaxFileIndex);
+		}
+	}
 	// s_cache can be null if the cache file failed to open/create (e.g. corrupted file that
 	// could not be recreated, or no write permission). Without this check, pipelineLoadIndex(0)
 	// <= pipelineMaxFileIndex(0) is still true and we'd dereference a null s_cache below -> SIGSEGV.
@@ -345,10 +356,12 @@ void VulkanPipelineStableCache::LoadPipelineFromCache(std::span<uint8> fileData)
 #if defined(__ANDROID__)
 	// Mandacaru: pipeline conhecido como LENTO (>= 4 s no Turnip): nao compila na pre-carga. Fica sem marcar como "em cache", entao o jogo o
 	// compila sob demanda (em segundo plano) se algum dia precisar dele.
-	if ((GetConfig().mandacaru_pipeline_slow_last.GetValue() && VkSlowPipelines_IsSlowVS(cachedPipeline->vsHash.isPresent ? (uint64)cachedPipeline->vsHash.baseHash : 0ull)) ||
+	// Modo "Pre-compilar tudo antes de entrar" (mandacaru_precompile_all): nao pula nenhum pipeline lento.
+	if (!GetConfig().mandacaru_precompile_all.GetValue() &&
+		((GetConfig().mandacaru_pipeline_slow_last.GetValue() && VkSlowPipelines_IsSlowVS(cachedPipeline->vsHash.isPresent ? (uint64)cachedPipeline->vsHash.baseHash : 0ull)) ||
 		VkSlowPipelines_IsSlow(cachedPipeline->vsHash.isPresent ? (uint64)cachedPipeline->vsHash.baseHash : 0ull,
 							   cachedPipeline->psHash.isPresent ? (uint64)cachedPipeline->psHash.baseHash : 0ull,
-							   cachedPipeline->gsHash.isPresent ? (uint64)cachedPipeline->gsHash.baseHash : 0ull))
+							   cachedPipeline->gsHash.isPresent ? (uint64)cachedPipeline->gsHash.baseHash : 0ull)))
 	{
 		const uint32 n = ++s_slowPipelinesSkipped;
 		if (n <= 20)

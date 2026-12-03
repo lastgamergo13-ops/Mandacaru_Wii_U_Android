@@ -588,6 +588,7 @@ object NativeSettings {
         const val SMART_QUARANTINE = 7
         const val EXTRA_DIAGNOSTICS = 8
         const val INVALID_ACCESS_ABSORBER = 9
+        const val PRECOMPILE_ALL = 10
     }
 
     @JvmStatic

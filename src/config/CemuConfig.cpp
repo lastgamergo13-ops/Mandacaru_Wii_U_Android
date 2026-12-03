@@ -28,6 +28,7 @@ XMLConfigParser CemuConfig::Load(XMLConfigParser& parser)
 	mandacaru_buffer_cache_guard = parser.get("mandacaru_buffer_cache_guard", mandacaru_buffer_cache_guard.GetInitValue());
 	mandacaru_null_page_absorber = parser.get("mandacaru_null_page_absorber", mandacaru_null_page_absorber.GetInitValue());
 	mandacaru_invalid_access_absorber = parser.get("mandacaru_invalid_access_absorber", mandacaru_invalid_access_absorber.GetInitValue());
+	mandacaru_precompile_all = parser.get("mandacaru_precompile_all", mandacaru_precompile_all.GetInitValue());
 	mandacaru_pipeline_nonblocking = parser.get("mandacaru_pipeline_nonblocking", mandacaru_pipeline_nonblocking.GetInitValue());
 	mandacaru_pipeline_slow_last = parser.get("mandacaru_pipeline_slow_last", mandacaru_pipeline_slow_last.GetInitValue());
 	mandacaru_compile_low_priority = parser.get("mandacaru_compile_low_priority", mandacaru_compile_low_priority.GetInitValue());
@@ -357,6 +358,7 @@ XMLConfigParser CemuConfig::Save(XMLConfigParser& parser)
 	config.set("mandacaru_buffer_cache_guard", mandacaru_buffer_cache_guard.GetValue());
 	config.set("mandacaru_null_page_absorber", mandacaru_null_page_absorber.GetValue());
 	config.set("mandacaru_invalid_access_absorber", mandacaru_invalid_access_absorber.GetValue());
+	config.set("mandacaru_precompile_all", mandacaru_precompile_all.GetValue());
 	config.set("mandacaru_pipeline_nonblocking", mandacaru_pipeline_nonblocking.GetValue());
 	config.set("mandacaru_pipeline_slow_last", mandacaru_pipeline_slow_last.GetValue());
 	config.set("mandacaru_compile_low_priority", mandacaru_compile_low_priority.GetValue());
