@@ -933,3 +933,18 @@ crash.
     pela estruturacao do fluxo de controle? laco desenrolado? busca repetida?) e permite atacar o gerador de GLSL em vez de so reordenar a fila.
  ARQUIVO ALTERADO NESTA RODADA
     src/Cafe/HW/Latte/Renderer/Vulkan/RendererShaderVk.cpp
+
+
+30. ERRO NO CI "Build APK" (logs_127627684705.zip): PLUGIN DO KOTLIN NAO RESOLVIDO
+---------------------------------------------------------------------------------
+ a) Falha em src/android/app/build.gradle.kts linha 7: "Plugin [id: 'org.jetbrains.kotlin.plugin.compose', version: '2.3.20'] was not
+    found in any of the following sources" (Google, MavenRepo, Gradle Central Plugin Repository). O Gradle falhou na CONFIGURACAO, antes de
+    compilar qualquer codigo: nao tem relacao com os arquivos C++/Kotlin alterados.                                    [PROVADO no log]
+ b) Kotlin 2.3.20 existe (lancado em marco de 2026) e o MESMO gradle 9.3.1 + Kotlin 2.3.20 resolveu o plugin no build de 01/12 (aquele ja chegou ao
+    CMake). Entao a falha e transitoria de rede/repositorio. As tentativas 2, 3 e 4 do retry falharam em 3 s cada: sinal de que o Gradle reaproveitou
+    a falha em cache.                                                                                              [INFERENCIA]
+ c) CORRECAO (.github/workflows/mandacaru_wiiu.yml): GRADLE_OPTS com timeouts de 60 s e max.retries=6 por repositorio; ate 5 tentativas; a partir
+    da 2a: "./gradlew --stop" + "--refresh-dependencies" e espera crescente (45, 90, 135, 180 s). NAO testado no GitHub. Se falhar de novo
+    com a mesma mensagem nas 5 tentativas, mande o log: ai e problema persistente de acesso ao Gradle Plugin Portal / Maven Central.
+ ARQUIVO ALTERADO NESTA RODADA
+    .github/workflows/mandacaru_wiiu.yml

@@ -113,16 +113,25 @@ jobs:
             && mv "$VCPKG_ROOT/downloads/ninja-linux-1.13.2.zip.part" "$VCPKG_ROOT/downloads/ninja-linux-1.13.2.zip" \
             || echo "Pre-download do ninja falhou (segue; o vcpkg tenta de novo)"
 
-          for attempt in 1 2 3 4; do
-            if ./gradlew assembleRelease; then
+          # Mandacaru: a falha "Plugin [id: 'org.jetbrains.kotlin.plugin.compose', version: '2.3.20'] was not found" (Kotlin 2.3.20 existe e ja
+          # resolveu em builds anteriores) e transitoria de rede/repositorio, e as tentativas 2-4 falhavam em 3 s porque o Gradle reaproveitava a
+          # falha em cache. Agora: timeouts/retries de repositorio maiores e, a partir da 2a tentativa, para o daemon e usa --refresh-dependencies.
+          export GRADLE_OPTS="${GRADLE_OPTS:-} -Dorg.gradle.internal.http.connectionTimeout=60000 -Dorg.gradle.internal.http.socketTimeout=60000 -Dorg.gradle.internal.repository.max.retries=6 -Dorg.gradle.internal.repository.initial.backoff=3000"
+          for attempt in 1 2 3 4 5; do
+            extra=""
+            if [ "$attempt" -gt 1 ]; then
+              ./gradlew --stop || true
+              extra="--refresh-dependencies"
+            fi
+            if ./gradlew assembleRelease $extra; then
               break
             fi
-            if [ "$attempt" == "4" ]; then
+            if [ "$attempt" == "5" ]; then
               echo "Build falhou depois de $attempt tentativas"
               exit 1
             fi
-            echo "Build falhou (tentativa $attempt); nova tentativa em $((attempt * 30))s"
-            sleep $((attempt * 30))
+            echo "Build falhou (tentativa $attempt); nova tentativa em $((attempt * 45))s"
+            sleep $((attempt * 45))
           done
 
       - name: Prepare APK
