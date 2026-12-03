@@ -906,3 +906,30 @@ crash.
     src/android/app/src/main/assets/graphicPacks/WatchDogs/Workarounds/CrashfixV2/patch_mergevisiblenodes_v2.asm e rules.txt
     src/Cafe/HW/MMU/MMU.cpp
     (+ os arquivos da secao 27)
+
+
+29. LOGS log_prev_20261203_074340 e _075010 (build b794f2c5, V2.2 + absorvedores): SEM CRASH; O MUNDO 3D AINDA NAO APARECE
+------------------------------------------------------------------------------------------------------------------------
+ a) NENHUMA das duas sessoes tem bloco de crash ("Error: signal" ausente); a 2a rodou ~5,5 min (07:44:34-07:50:10) e o log termina no meio
+    de um resumo, sem sinal. Absorvedor de acessos invalidos (3 buracos 0x50000000-0xDFFFFFFF) e pagina nula MAPEADOS; freio de memoria
+    ligou (RAM livre 970 MB, codigo nativo 392 MB, fila 32.013). Os 3 SIGSEGV por ponteiro lixo desapareceram.      [OBSERVADO]
+ b) O QUE O LOG DE TAMANHO DE SHADER REVELOU (novo): os pipelines de 12-21 s usam apenas 2 VERTEX SHADERS GIGANTES:
+        VS dfb3201f7bd94850 / dfb3201f7c3948d0 / dfb92c3fcc9a0750: spirv=1.468.185 palavras, glsl=1.801.578 bytes  -> 12,5-14,6 s
+        VS f32b2ace64b1e965 / f32b2ace6511e9e5 / f33136eeb572a865: spirv=2.147.392 palavras, glsl=2.493.015 bytes  -> 17,1-21,7 s
+    (um shader normal tem poucos milhares de palavras; os PS desses pipelines sao pequenos: 707-8.260 palavras). Cada trinca VS x PS tem o mesmo
+    tamanho de VS: sao 2 programas, cada um com 3 variantes de busca de vertices (hash diferente). O tempo do Turnip e proporcional ao VS. E o
+    SPIR-V ja esta DEPOIS do otimizador do glslang. Na 2a sessao: 385 pipelines criados (331 async, media 775 ms), so 15 acima de 3 s - e sao
+    esses 15 que seguram o mundo.                                                                                  [OBSERVADO]
+ c) HIPOTESE FORTE PARA O MUNDO NAO APARECER: esses 2 VS enormes sao provavelmente os da geometria do mundo (terreno/predios/personagem).
+    Enquanto os ~15-60 pipelines deles nao terminam de compilar (12-21 s cada, serializados), os desenhos do mundo sao pulados (~550 por 5 s,
+    59-60 pipelines na fila) e o quadro antigo fica na tela: HUD sobreposto, "Loading..." que nao some, "pinceladas" brancas.   [HIPOTESE]
+    O screenshot mostra o jogo ja rodando (HUD "Squad to all units, initiating ctOS scan", minimapa, "Reload", municao) sobre fundo preto.
+ d) COMO TESTAR (usa o que ja existe): ligar "Pre-compilar tudo antes de entrar" (Correcoes Mandacaru), deixar a tela de carregamento terminar
+    (varios minutos na 1a vez), fechar o jogo normalmente e abrir de novo. Se na proxima abertura o mundo aparecer logo, o problema era so
+    esperar esses pipelines; compare os tempos "[Pipeline] LENTO" da 2a abertura com os da 1a (cache do driver).
+ e) PROXIMO PASSO (diagnostico novo, ligado por "Logs de diagnostico extras"): "[Shader] GIGANTE tipo=.. hash=..": para cada shader do jogo com GLSL
+    > 400 KB (ate 8) registra KB, linhas, linha mais longa, profundidade maxima de blocos, contagem de construcoes (for/while/if/switch/texturas...),
+    as 10 linhas mais repetidas (digitos trocados por N) e as 24 primeiras linhas. Isso mostra O QUE esta explodindo o tamanho (codigo duplicado
+    pela estruturacao do fluxo de controle? laco desenrolado? busca repetida?) e permite atacar o gerador de GLSL em vez de so reordenar a fila.
+ ARQUIVO ALTERADO NESTA RODADA
+    src/Cafe/HW/Latte/Renderer/Vulkan/RendererShaderVk.cpp

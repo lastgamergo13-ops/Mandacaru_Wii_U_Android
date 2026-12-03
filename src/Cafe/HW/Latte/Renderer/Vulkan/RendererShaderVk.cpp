@@ -10,6 +10,10 @@
 #include "Cafe/HW/Latte/Renderer/Vulkan/VulkanRenderer.h"
 #include "config/ActiveSettings.h"
 #include "config/CemuConfig.h"
+#include <set>
+#include <unordered_map>
+#include <algorithm>
+#include <cstring>
 #include "util/helpers/ConcurrentQueue.h"
 #include "Cemu/FileCache/FileCache.h"
 
@@ -210,9 +214,96 @@ private:
 	std::atomic<bool> m_threadsActive;
 }ShaderVkThreadPool;
 
+#if defined(__ANDROID__)
+// ---------------------------------------------------------------------------------------------------------------------
+// Mandacaru (diagnostico): os logs do S20 FE mostraram que os pipelines de 12-21 s usam 2 vertex shaders ENORMES (GLSL de 1,8 MB / 2,5 MB, SPIR-V
+// de 1,47 M / 2,15 M palavras; um shader normal tem poucos milhares). Este resumo diz o QUE ha dentro: tamanho, linhas, profundidade maxima de
+// blocos, contagem de construcoes e as linhas mais repetidas (digitos trocados por N), para achar o que esta explodindo o tamanho
+// (codigo duplicado pela estruturacao do fluxo de controle? laco desenrolado? busca de textura repetida?). So shaders do jogo com GLSL > 400 KB.
+// ---------------------------------------------------------------------------------------------------------------------
+static void Mandacaru_LogGiantShaderSummary(uint32 shaderType, uint64 baseHash, const std::string& glsl)
+{
+	static std::mutex s_mutex;
+	static std::set<uint64> s_done;
+	{
+		std::lock_guard<std::mutex> lk(s_mutex);
+		if (s_done.size() >= 8 || !s_done.insert(baseHash).second)
+			return;
+	}
+	uint32 lines = 0, maxLineLen = 0, depth = 0, maxDepth = 0;
+	std::unordered_map<std::string, uint32> repeated;
+	std::vector<std::string> head;
+	size_t pos = 0;
+	while (pos < glsl.size())
+	{
+		size_t end = glsl.find('\n', pos);
+		if (end == std::string::npos)
+			end = glsl.size();
+		std::string line = glsl.substr(pos, end - pos);
+		pos = end + 1;
+		lines++;
+		maxLineLen = std::max<uint32>(maxLineLen, (uint32)line.size());
+		for (char c : line)
+		{
+			if (c == '{') { depth++; maxDepth = std::max(maxDepth, depth); }
+			else if (c == '}' && depth > 0) depth--;
+		}
+		size_t first = line.find_first_not_of(" \t\r");
+		if (first == std::string::npos)
+			continue;
+		line.erase(0, first);
+		if (head.size() < 24)
+			head.push_back(line.substr(0, 150));
+		std::string norm;
+		norm.reserve(line.size());
+		bool inDigits = false;
+		for (char c : line)
+		{
+			if (c >= '0' && c <= '9')
+			{
+				if (!inDigits) norm.push_back('N');
+				inDigits = true;
+			}
+			else
+			{
+				inDigits = false;
+				norm.push_back(c);
+			}
+		}
+		if (repeated.size() < 400000 || repeated.count(norm))
+			repeated[norm]++;
+	}
+	static const char* kTokens[] = { "for (", "while (", "if (", "else", "switch (", "case ", "discard", "texelFetch", "texture(", "textureLod", "uf_", "ubuf", "gl_Position", "floatBitsToInt", "intBitsToFloat", "dot(", "clamp(", "mix(" };
+	std::string counts;
+	for (const char* tok : kTokens)
+	{
+		uint32 n = 0;
+		size_t at = 0;
+		const size_t len = strlen(tok);
+		while ((at = glsl.find(tok, at)) != std::string::npos) { n++; at += len; }
+		counts += fmt::format(" '{}'={}", tok, n);
+	}
+	std::vector<std::pair<uint32, std::string>> top;
+	for (auto& kv : repeated)
+		top.emplace_back(kv.second, kv.first);
+	const size_t topN = std::min<size_t>(10, top.size());
+	std::partial_sort(top.begin(), top.begin() + topN, top.end(), [](const auto& a, const auto& b) { return a.first > b.first; });
+	cemuLog_log(LogType::Force, "[Shader] GIGANTE tipo={} hash={:016x}: {} KB, {} linhas, linha mais longa {} bytes, profundidade max de blocos {}, {} linhas distintas (normalizadas)", shaderType, baseHash, glsl.size() / 1024, lines, maxLineLen, maxDepth, repeated.size());
+	cemuLog_log(LogType::Force, "[Shader] GIGANTE {:016x} construcoes:{}", baseHash, counts);
+	for (size_t i = 0; i < topN; i++)
+		cemuLog_log(LogType::Force, "[Shader] GIGANTE {:016x} repetida x{}: {}", baseHash, top[i].first, top[i].second.substr(0, 150));
+	for (size_t i = 0; i < head.size(); i++)
+		cemuLog_log(LogType::Force, "[Shader] GIGANTE {:016x} inicio[{}]: {}", baseHash, i, head[i]);
+}
+#endif
+
 RendererShaderVk::RendererShaderVk(ShaderType type, uint64 baseHash, uint64 auxHash, bool isGameShader, bool isGfxPackShader, const std::string& glslCode)
 	: RendererShader(type, baseHash, auxHash, isGameShader, isGfxPackShader), m_glslCode(glslCode)
 {
+#if defined(__ANDROID__)
+	if (isGameShader && glslCode.size() > 400000 && GetConfig().mandacaru_extra_diagnostics.GetValue())
+		Mandacaru_LogGiantShaderSummary((uint32)type, baseHash, glslCode);
+#endif
 	// start async compilation
 	ShaderVkThreadPool.s_compilationQueueMutex.lock();
 	m_compilationState.setValue(COMPILATION_STATE::QUEUED);
