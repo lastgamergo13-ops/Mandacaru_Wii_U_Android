@@ -9,6 +9,32 @@
 std::atomic<uint64> g_latteDrawsSkippedNoPipeline{0}; // Mandacaru (diagnostico)
 std::atomic<sint32> g_latteAsyncPipelinePending{0}; // Mandacaru (diagnostico)
 
+// Mandacaru (diagnostico): desenhos EXECUTADOS por tamanho do alvo de render (FBO ativo), acumulados entre dois logs [Perf]. Serve para saber se a
+// geometria do mundo chega ao alvo da cena (ex.: 1152x656) ou se so o HUD (1280x720 etc.) e desenhado.
+struct MandacaruRtDrawSlot { std::atomic<uint32> key{ 0 }; std::atomic<uint32> draws{ 0 }; std::atomic<uint64> verts{ 0 }; };
+static MandacaruRtDrawSlot g_mandacaruRtDraws[24];
+void Mandacaru_CountDraw(uint32 width, uint32 height, uint32 vertexCount, uint32 instanceCount)
+{
+	const uint32 key = (width << 16) | (height & 0xFFFF);
+	for (auto& slot : g_mandacaruRtDraws)
+	{
+		uint32 cur = slot.key.load(std::memory_order_relaxed);
+		if (cur == 0)
+		{
+			uint32 expected = 0;
+			if (!slot.key.compare_exchange_strong(expected, key) && expected != key)
+				continue;
+			cur = key;
+		}
+		if (cur == key)
+		{
+			slot.draws.fetch_add(1, std::memory_order_relaxed);
+			slot.verts.fetch_add((uint64)vertexCount * std::max<uint32>(instanceCount, 1), std::memory_order_relaxed);
+			return;
+		}
+	}
+}
+
 performanceMonitor_t performanceMonitor{};
 
 void LattePerformanceMonitor_frameEnd()
@@ -145,6 +171,18 @@ void LattePerformanceMonitor_frameEnd()
 					const uint64 skippedNow = g_latteDrawsSkippedNoPipeline.load(std::memory_order_relaxed);
 					cemuLog_log(LogType::Force, "[Perf] pipelines: desenhos pulados por pipeline nao pronto = {} (+{} desde o ultimo log) | pipelines na fila de compilacao assincrona = {}", skippedNow, skippedNow - s_lastSkipped, (sint32)g_latteAsyncPipelinePending.load(std::memory_order_relaxed));
 					s_lastSkipped = skippedNow;
+					{
+						std::string perRt;
+						for (auto& slot : g_mandacaruRtDraws)
+						{
+							const uint32 key = slot.key.load(std::memory_order_relaxed);
+							const uint32 draws = slot.draws.exchange(0, std::memory_order_relaxed);
+							const uint64 verts = slot.verts.exchange(0, std::memory_order_relaxed);
+							if (key != 0 && draws != 0)
+								perRt += fmt::format(" | {}x{}: {} desenhos, {} vertices", key >> 16, key & 0xFFFF, draws, verts);
+						}
+						cemuLog_log(LogType::Force, "[Perf] desenhos executados por alvo de render (desde o ultimo log){}", perRt.empty() ? std::string(" | nenhum") : perRt);
+					}
 				}
 				const std::string top = PerfLog::ThreadTop(wall);
 				if (!top.empty())

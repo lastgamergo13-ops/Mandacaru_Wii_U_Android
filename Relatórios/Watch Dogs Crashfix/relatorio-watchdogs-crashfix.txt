@@ -948,3 +948,33 @@ crash.
     com a mesma mensagem nas 5 tentativas, mande o log: ai e problema persistente de acesso ao Gradle Plugin Portal / Maven Central.
  ARQUIVO ALTERADO NESTA RODADA
     .github/workflows/mandacaru_wiiu.yml
+
+
+31. LOGS log_prev_20261203_175820, _180025 e log_64bb45 (precompilar tudo LIGADO): A HIPOTESE DOS PIPELINES FOI DESCARTADA
+------------------------------------------------------------------------------------------------------------------------
+ a) SESSOES: 17:56 (crash em MergeVisibleNodes+0x6d4, endereco 0xfa364a60: Crash fix NAO estava ativo), 17:58 (sem crash, ~2 min, "pre-carga PULOU" os
+    2 lentos) e 18:00-18:12 (log_64bb45, modo "Pre-compilar tudo" LIGADO, sem crash). O screenshot (12,48 fps, HUD empilhado, sem mundo) e desta ultima.
+ b) PRE-COMPILAR TUDO FUNCIONA, mas e lento [OBSERVADO]: 328 de 334 pipelines compilados em ~3,5 min + 32 "LENTO" (VS gigantes) entre 18:01 e 18:10+ (ao
+    todo >8 min); depois disso, na sessao em jogo, "pipelines na fila = 0" e "+0 desenhos pulados" (42.461 acumulados), 14-16 fps.
+ c) **FALSIFICA A HIPOTESE DA SECAO 29**: com TODOS os pipelines prontos, fila 0 e nenhum desenho pulado, o mundo 3D AINDA NAO APARECE e o HUD
+    continua empilhado. Ou seja, o mundo nao some por causa de pipeline pendente.                                [PROVADO neste log]
+ d) CACHE DO DRIVER FUNCIONA PARA PIPELINES NORMAIS [OBSERVADO]: na sessao 17:58 foram 599 pipelines pela thread de render com MEDIA de 43 ms (so 2 lentos);
+    na sessao precompilada, 524 render (media 397 ms) + 211 async (media 1,4 s). Nenhuma trinca VS/PS lenta se repetiu entre sessoes (0 em comum), entao ainda
+    NAO se sabe se o cache acelera os lentos: a proxima abertura (4a sessao, com os lentos agora compilados) responde.
+ e) O VS GIGANTE NAO E "ESTRUTURA EXPLODIDA", E PROGRAMA GRANDE [OBSERVADO, novo log "[Shader] GIGANTE"]: 2 programas (cada um com 4 variantes de busca de
+    vertices): 50.886 linhas / 1.759 KB e 67.294 linhas / 2.434 KB; so ~960-1.250 linhas DISTINTAS (normalizadas), profundidade de blocos 2, ZERO for/while/switch;
+    8.188 comentarios "// N" (= grupos de ALU), 17.201 intBitsToFloat, 5.854 floatBitsToInt, 1.130 dot(), 1.016 acessos "uf_", 130 else; linhas repetidas:
+    "RNi.z = floatBitsToInt(mul_nonIEEE(intBitsToFloat(RNi.z), intBitsToFloat(RNi.z)))" x760, "PVNix = tempi.x" x947, "if( activeMaskStackC[N] == true )" x789.
+    E codigo reto, de ~8 mil grupos de ALU do proprio jogo (um VS imenso), e o Turnip gasta 10-22 s por pipeline recompilando-o para cada PS (o cache do driver nao
+    deduplica o VS entre pipelines). Os tempos crescem com o calor (10->14 s, 15->22 s no mesmo VS ao longo da sessao).
+ f) ESTADO DO JOGO (lista [Threads] do crash de 17:56) [OBSERVADO]: "LoadingScreen" = ENCERRADA; "Main Thread" RODANDO scripts (CorePlayer::ActionSetMember);
+    DecompressionThread rodando lzo1x_decompress; StreamingThread0 em FSReadFile; LoadingThread/ Dare/ UbiServices em OSWaitEventWithTimeout (normal);
+    CJobScheduler2Thread_0 ocioso, _1 rodando MergeVisibleNodes. O jogo ESTA VIVO e a tela de carregamento ja acabou: o "Loading..." que se ve e um QUADRO
+    VELHO no framebuffer que nada redesenha por cima; o HUD e desenhado em cima dele a cada quadro (por isso empilha).         [INFERENCIA forte]
+ g) PROXIMO DIAGNOSTICO (novo, ligado por "Logs de diagnostico extras"): linha "[Perf] desenhos executados por alvo de render (desde o ultimo log) | WxH: N
+    desenhos, M vertices | ..." (LattePerformanceMonitor.cpp, VulkanRendererCore.cpp). Mostra se a geometria do mundo chega ao alvo da cena (1152x656) ou se
+    SO o HUD (1280x720 etc.) e desenhado. Leitura: alvo da cena com 0 desenhos/poucos vertices = o jogo nao emite a geometria do mundo (lista de visiveis
+    vazia: suspeita = Crash fix V2.2 descartando blocos, ou o proprio bug do jogo base); muitos vertices mas tela preta = problema de render (alvo/viewport/depth).
+ ARQUIVOS ALTERADOS NESTA RODADA
+    src/Cafe/HW/Latte/Core/LattePerformanceMonitor.cpp
+    src/Cafe/HW/Latte/Renderer/Vulkan/VulkanRendererCore.cpp

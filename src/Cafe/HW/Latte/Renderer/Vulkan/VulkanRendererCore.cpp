@@ -11,6 +11,7 @@
 #include "Cafe/HW/Latte/Renderer/Vulkan/VulkanPipelineCompiler.h"
 
 #include "Cafe/HW/Latte/Core/LattePerformanceMonitor.h"
+void Mandacaru_CountDraw(uint32 width, uint32 height, uint32 vertexCount, uint32 instanceCount); // Mandacaru (diagnostico), definido em LattePerformanceMonitor.cpp
 extern std::atomic<uint64> g_latteDrawsSkippedNoPipeline; // Mandacaru (diagnostico), definido em LattePerformanceMonitor.cpp
 #include "Cafe/HW/Latte/Core/LatteShader.h"
 #include "Cafe/HW/Latte/Core/FetchShader.h"
@@ -1600,11 +1601,15 @@ void VulkanRenderer::draw_execute_first(uint32 baseVertex, uint32 baseInstance, 
 	if (hostIndexType != INDEX_TYPE::NONE)
 	{
 		CRUMB("Latte draw: vkCmdDrawIndexed");
+		if (m_state.activeFBO && GetConfig().mandacaru_extra_diagnostics.GetValue())
+			Mandacaru_CountDraw(m_state.activeFBO->GetExtend().width, m_state.activeFBO->GetExtend().height, hostIndexCount, instanceCount);
 		vkCmdDrawIndexed(m_state.currentCommandBuffer, hostIndexCount, instanceCount, 0, baseVertex, baseInstance);
 	}
 	else
 	{
 		CRUMB("Latte draw: vkCmdDraw");
+		if (m_state.activeFBO && GetConfig().mandacaru_extra_diagnostics.GetValue())
+			Mandacaru_CountDraw(m_state.activeFBO->GetExtend().width, m_state.activeFBO->GetExtend().height, count, instanceCount);
 		vkCmdDraw(m_state.currentCommandBuffer, count, instanceCount, baseVertex, baseInstance);
 	}
 	LatteStreamout_FinishDrawcall(m_useHostMemoryForCache);
@@ -1837,11 +1842,15 @@ void VulkanRenderer::draw_execute_continued(uint32 baseVertex, uint32 baseInstan
 	if (hostIndexType != INDEX_TYPE::NONE)
 	{
 		CRUMB("Latte draw: vkCmdDrawIndexed");
+		if (m_state.activeFBO && GetConfig().mandacaru_extra_diagnostics.GetValue())
+			Mandacaru_CountDraw(m_state.activeFBO->GetExtend().width, m_state.activeFBO->GetExtend().height, hostIndexCount, instanceCount);
 		vkCmdDrawIndexed(m_state.currentCommandBuffer, hostIndexCount, instanceCount, 0, baseVertex, baseInstance);
 	}
 	else
 	{
 		CRUMB("Latte draw: vkCmdDraw");
+		if (m_state.activeFBO && GetConfig().mandacaru_extra_diagnostics.GetValue())
+			Mandacaru_CountDraw(m_state.activeFBO->GetExtend().width, m_state.activeFBO->GetExtend().height, count, instanceCount);
 		vkCmdDraw(m_state.currentCommandBuffer, count, instanceCount, baseVertex, baseInstance);
 	}
 
