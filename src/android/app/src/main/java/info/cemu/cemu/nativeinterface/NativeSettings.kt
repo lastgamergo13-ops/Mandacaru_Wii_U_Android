@@ -589,6 +589,7 @@ object NativeSettings {
         const val EXTRA_DIAGNOSTICS = 8
         const val INVALID_ACCESS_ABSORBER = 9
         const val PRECOMPILE_ALL = 10
+        const val TURNIP_FULL_EXT = 11
     }
 
     @JvmStatic
@@ -596,6 +597,12 @@ object NativeSettings {
 
     @JvmStatic
     external fun setMandacaruFlag(index: Int, value: Boolean)
+
+    @JvmStatic
+    external fun getMandacaruDebugView(): Int
+
+    @JvmStatic
+    external fun setMandacaruDebugView(mode: Int)
 
     @JvmStatic
     external fun getMandacaruJitBrakeMB(): Int

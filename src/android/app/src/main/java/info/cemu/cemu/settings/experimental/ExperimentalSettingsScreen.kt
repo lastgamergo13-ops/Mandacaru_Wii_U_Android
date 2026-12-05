@@ -127,7 +127,13 @@ fun ExperimentalSettingsScreen(navigateBack: () -> Unit, goToQualityOfLifeSettin
                         "Quarentena inteligente: so grava um pipeline na quarentena quando o crash foi mesmo no driver Vulkan, " +
                         "nao em codigo do emulador.\n\n" +
                         "Logs de diagnostico extras: linhas [GP], [Readback], [Perf] pipelines e tamanho dos shaders lentos. " +
-                        "Ajudam a analisar problemas; custam quase nada."
+                        "Ajudam a analisar problemas; custam quase nada.\n\n" +
+                        "Turnip: manter extensoes opcionais (DESLIGADO por padrao): no driver Turnip o emulador desliga " +
+                        "attachment_feedback_loop e synchronization2 (um teste antigo contra um crash em vkQueueSubmit). Ligado, " +
+                        "ele as mantem. Precisa FECHAR e abrir o app; se o app passar a fechar sozinho, desligue de novo.\n\n" +
+                        "Depuracao - mostrar alvo bruto: SO PARA DIAGNOSTICO. Em vez da imagem final, mostra na tela o alvo de cor " +
+                        "bruto da cena 3D (1152x656) ou de pos-processamento. Se o mundo aparecer, o problema esta na composicao final; " +
+                        "se continuar preto, esta no render da cena. Deixe em Desligado para jogar."
             ),
         )
         MandacaruToggle(
@@ -190,9 +196,30 @@ fun ExperimentalSettingsScreen(navigateBack: () -> Unit, goToQualityOfLifeSettin
             description = "So poe pipeline na quarentena quando o crash foi no driver Vulkan.",
         )
         MandacaruToggle(
+            flag = NativeSettings.MandacaruFlag.TURNIP_FULL_EXT,
+            label = "Turnip: manter extensoes opcionais",
+            description = "Desligado por padrao. Mantem synchronization2/attachment_feedback_loop no Turnip. Precisa reiniciar o app.",
+        )
+        MandacaruToggle(
             flag = NativeSettings.MandacaruFlag.EXTRA_DIAGNOSTICS,
             label = "Logs de diagnostico extras",
             description = "Linhas [GP], [Readback], [Perf] pipelines e tamanho dos shaders lentos.",
+        )
+        SingleSelection(
+            label = tr("Depuracao: mostrar alvo bruto (deixe Desligado)"),
+            initialChoice = NativeSettings::getMandacaruDebugView,
+            onChoiceChanged = NativeSettings::setMandacaruDebugView,
+            choiceToString = {
+                when (it) {
+                    1 -> "Cena 3D 1152x656 - cor 0"
+                    2 -> "Cena 3D 1152x656 - cor 1"
+                    3 -> "Cena 3D 1152x656 - cor 2"
+                    4 -> "Pos-processamento 576x336"
+                    5 -> "Pos-processamento 864x480"
+                    else -> "Desligado (normal)"
+                }
+            },
+            choices = listOf(0, 1, 2, 3, 4, 5),
         )
         InfoDialogButton(
             title = tr("Render API"),

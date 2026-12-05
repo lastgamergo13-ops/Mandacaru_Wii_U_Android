@@ -910,6 +910,7 @@ Java_info_cemu_cemu_nativeinterface_NativeSettings_deleteQuarantineFiles([[maybe
 // 0 assert suave | 1 guarda do cache de buffers | 2 pagina nula absorvente | 3 pipeline sem bloqueio | 4 pipelines lentos por ultimo
 // 5 compilacao com prioridade menor | 6 freio de memoria do recompilador | 7 quarentena inteligente | 8 logs de diagnostico extras
 // 9 absorvedor de acessos invalidos (enderecos altos) | 10 pre-compilar tudo antes de entrar (desligado por padrao)
+// 11 Turnip: manter extensoes opcionais (desligado por padrao; precisa reiniciar o app)
 // ---------------------------------------------------------------------------------------------------------------------
 static ConfigValue<bool>* MandacaruFlagByIndex(jint index)
 {
@@ -927,6 +928,7 @@ static ConfigValue<bool>* MandacaruFlagByIndex(jint index)
 	case 8: return &c.mandacaru_extra_diagnostics;
 	case 9: return &c.mandacaru_invalid_access_absorber;
 	case 10: return &c.mandacaru_precompile_all;
+	case 11: return &c.mandacaru_turnip_full_ext;
 	default: return nullptr;
 	}
 }
@@ -943,6 +945,18 @@ Java_info_cemu_cemu_nativeinterface_NativeSettings_setMandacaruFlag([[maybe_unus
 {
 	if (auto* flag = MandacaruFlagByIndex(index))
 		*flag = (bool)value;
+}
+
+extern "C" [[maybe_unused]] JNIEXPORT jint JNICALL
+Java_info_cemu_cemu_nativeinterface_NativeSettings_getMandacaruDebugView([[maybe_unused]] JNIEnv* env, [[maybe_unused]] jclass clazz)
+{
+	return (jint)GetConfig().mandacaru_debug_view.GetValue();
+}
+
+extern "C" [[maybe_unused]] JNIEXPORT void JNICALL
+Java_info_cemu_cemu_nativeinterface_NativeSettings_setMandacaruDebugView([[maybe_unused]] JNIEnv* env, [[maybe_unused]] jclass clazz, jint mode)
+{
+	GetConfig().mandacaru_debug_view = (sint32)std::clamp<jint>(mode, 0, 5);
 }
 
 extern "C" [[maybe_unused]] JNIEXPORT jint JNICALL

@@ -443,16 +443,17 @@ void VulkanRenderer::GetDeviceFeatures()
 	if (g_vkIsTurnipDriver)
 	{
 		std::error_code turnipEc;
-		const bool keepFull = std::filesystem::exists(ActiveSettings::GetUserDataPath("vk_turnip_full_ext"), turnipEc);
+		// interruptor no app (Experimental/Hackers -> Correcoes Mandacaru -> Turnip: manter extensoes opcionais); o arquivo antigo continua valendo como atalho
+		const bool keepFull = GetConfig().mandacaru_turnip_full_ext.GetValue() || std::filesystem::exists(ActiveSettings::GetUserDataPath("vk_turnip_full_ext"), turnipEc);
 		if (!keepFull)
 		{
 			m_featureControl.deviceExtensions.attachment_feedback_loop_layout = false;
 			m_featureControl.deviceExtensions.attachment_feedback_loop_dynamic_state = false;
 			m_featureControl.deviceExtensions.synchronization2 = false;
-			cemuLog_log(LogType::Force, "[Turnip] driver Turnip/PurpleVK detectado: attachment_feedback_loop e synchronization2 DESLIGADOS (teste do crash em vkQueueSubmit). Crie 'vk_turnip_full_ext' para reativar.");
+			cemuLog_log(LogType::Force, "[Turnip] driver Turnip/PurpleVK detectado: attachment_feedback_loop e synchronization2 DESLIGADOS (teste do crash em vkQueueSubmit). Para reativar ligue 'Turnip: manter extensoes opcionais' em Correcoes Mandacaru.");
 		}
 		else
-			cemuLog_log(LogType::Force, "[Turnip] 'vk_turnip_full_ext' presente: extensoes opcionais mantidas");
+			cemuLog_log(LogType::Force, "[Turnip] extensoes opcionais mantidas (interruptor 'Turnip: manter extensoes opcionais' ou arquivo vk_turnip_full_ext)");
 	}
 	if (!UseAttachmentFeedbackLoop())
 		cemuLog_log(LogType::Force, "VK_EXT_attachment_feedback_loop_layout(_dynamic_state) not supported");

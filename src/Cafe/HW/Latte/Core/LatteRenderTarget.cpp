@@ -674,16 +674,42 @@ void LatteMRT::GetVirtualViewportDimensions(sint32& width, sint32& height)
 	height = sLatteRenderTargetState.currentGuestViewport.height;
 }
 
+// ---------------------------------------------------------------------------------------------------------------------
+// Mandacaru (DEPURACAO, interruptor "Depuracao: mostrar alvo bruto"): os logs mostram que a geometria do mundo chega ao alvo da cena 1152x656
+// (~1000 desenhos/s, ~1,8 M vertices/s) mas a tela fica preta com o HUD normal. Para saber se o mundo esta no alvo da cena (problema na composicao
+// final / tone mapping / exposicao) ou se o proprio alvo ja esta preto (problema no render da cena), guarda o ultimo alvo de COR de cada tamanho e,
+// com o interruptor ligado, apresenta esse alvo no lugar da imagem final da TV. Desligado (padrao) nao muda nada.
+// 1/2/3 = 1o/2o/3o alvo de cor do FBO 1152x656 | 4 = 576x336 | 5 = 864x480
+// ---------------------------------------------------------------------------------------------------------------------
+static LatteTextureView* s_mandacaruDebugView[6] = {};
+static uint64 s_mandacaruDebugFrame[6] = {};
+
 // flag all FBO textures as updated via GPU
 // also handle texture readback
 void LatteRenderTarget_trackUpdates()
 {
+	sint32 mandacaruScene1152Colors = 0;
 	// after the drawcall, mark the render target textures as dynamically updated
 	uint64 eventCounter = LatteTexture_getNextUpdateEventCounter();
 	for (sint32 i = 0; i < sLatteRenderTargetState.rtUpdateListCount; i++)
 	{
 		LatteTextureView* texView = sLatteRenderTargetState.rtUpdateList[i];
 		LatteTexture* baseTexture = texView->baseTexture;
+		if (!baseTexture->isDepth)
+		{
+			sint32 dbgMode = 0;
+			if (baseTexture->width == 1152 && baseTexture->height == 656)
+				dbgMode = 1 + std::min<sint32>(mandacaruScene1152Colors++, 2);
+			else if (baseTexture->width == 576 && baseTexture->height == 336)
+				dbgMode = 4;
+			else if (baseTexture->width == 864 && baseTexture->height == 480)
+				dbgMode = 5;
+			if (dbgMode != 0)
+			{
+				s_mandacaruDebugView[dbgMode] = texView;
+				s_mandacaruDebugFrame[dbgMode] = (uint64)LatteGPUState.frameCounter;
+			}
+		}
 		LatteTexture_TrackTextureGPUWrite(baseTexture, texView->firstSlice, texView->firstMip, eventCounter);
 		// texture readback
 		if (baseTexture->enableReadback)
@@ -881,6 +907,17 @@ void LatteRenderTarget_getScreenImageArea(sint32* x, sint32* y, sint32* width, s
 
 void LatteRenderTarget_copyToBackbuffer(LatteTextureView* textureView, bool isPadView)
 {
+	{
+		// Mandacaru (DEPURACAO): ver o alvo bruto da cena em vez da imagem final (so TV, so se o interruptor estiver ligado e o alvo for deste quadro)
+		const sint32 dbg = GetConfig().mandacaru_debug_view.GetValue();
+		if (!isPadView && dbg >= 1 && dbg <= 5 && s_mandacaruDebugView[dbg] && s_mandacaruDebugFrame[dbg] + 2 >= (uint64)LatteGPUState.frameCounter)
+		{
+			static uint32 s_dbgLogCounter = 0;
+			if ((s_dbgLogCounter++ % 300) == 0)
+				cemuLog_log(LogType::Force, "[Depuracao] mostrando o alvo bruto #{} ({}x{}) no lugar da imagem final", dbg, s_mandacaruDebugView[dbg]->baseTexture->width, s_mandacaruDebugView[dbg]->baseTexture->height);
+			textureView = s_mandacaruDebugView[dbg];
+		}
+	}
 	// make sure texture is updated to latest data in cache
 	LatteTexture_UpdateDataToLatest(textureView->baseTexture);
 	// mark source texture as still in use

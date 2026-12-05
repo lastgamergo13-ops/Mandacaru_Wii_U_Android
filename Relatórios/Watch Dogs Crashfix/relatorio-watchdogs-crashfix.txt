@@ -978,3 +978,37 @@ crash.
  ARQUIVOS ALTERADOS NESTA RODADA
     src/Cafe/HW/Latte/Core/LattePerformanceMonitor.cpp
     src/Cafe/HW/Latte/Renderer/Vulkan/VulkanRendererCore.cpp
+
+
+32. LOG log_prev_20261204_063716 (build a42d26a9, FPS Limit + Crash fix V2.2): O MUNDO CHEGA AO ALVO DA CENA, MAS A TELA FICA PRETA
+--------------------------------------------------------------------------------------------------------------------------------
+ a) Sem crash; 20 min de jogo; fps 8-14; freio de memoria ligou 2x (RAM livre 1069 e 1089 MB).                   [OBSERVADO]
+ b) A linha nova "[Perf] desenhos executados por alvo de render" (176 amostras de ~5 s) mostra:
+      - alvo da CENA 1152x656: de ~250-430 desenhos/s e 100-180 kvertices/s (06:23-06:34) para 570-1075 desenhos/s e 1.0-1.8 Mvertices/s (06:35-06:37),
+        ou seja ~75 desenhos e ~130 mil vertices POR QUADRO no fim: a geometria do mundo CHEGA ao alvo da cena;
+      - sombras 256x256: 600-1200 desenhos/s e 2-3,6 Mvertices/s (geometria do mundo desenhada nas sombras);
+      - HUD 1280x720: 100-585 desenhos/s com poucos vertices (UI);
+      - cadeia de exposicao automatica presente: 160x81, 96x48, 32x32, 16x16, 8x8, 4x8, 2x8, 1x8 (centenas de desenhos).
+    Logo: a hipotese da secao 29 (pipelines pendentes) e a da 31 ("o jogo nao emite o mundo") estao DESCARTADAS. O mundo e desenhado no alvo da cena, mas a
+    imagem final continua preta com o HUD normal.                                                                                  [PROVADO neste log]
+ c) NOVA HIPOTESE (nao provada): a COMPOSICAO FINAL (tone mapping / exposicao automatica / bloom) produz preto: o HUD e desenhado depois e nao e afetado.
+    Suspeitos: NaN/0 na cadeia de luminancia 160x81 -> ... -> 1x8 (exposicao zero ou infinita) ou leitura do alvo da cena com formato/ordem errados.
+ d) COMO TESTAR (novo, so diagnostico, DESLIGADO por padrao): Experimental/Hackers -> Correcoes Mandacaru -> "Depuracao: mostrar alvo bruto":
+    1/2/3 = 1o/2o/3o alvo de cor do FBO 1152x656; 4 = 576x336; 5 = 864x480. A tela mostra esse alvo no lugar da imagem final (so TV; so se o alvo for do
+    quadro atual). Leitura: se o MUNDO aparecer na opcao 1/2 -> o problema esta na composicao/exposicao (proximo passo: dumpar a cadeia 160x81..1x8 e o shader
+    de composicao); se continuar PRETO -> o proprio render da cena escreve preto (iluminacao/depth/blend/shader). Linha de log: "[Depuracao] mostrando o alvo bruto #N".
+ e) PERGUNTA DO USUARIO: os varios "[off] VK_EXT..." no log. O log "[VkCaps]" lista as 164 extensoes que o DRIVER oferece; "[ON]" = o emulador as ATIVOU,
+    "[off]" = o driver as oferece mas o emulador NAO as pediu (o Cemu so ativa o que usa; so 9 estao ON: custom_border_color, depth_clip_enable, filter_cubic,
+    pipeline_creation_feedback, tooling_info, driver_properties, sampler_mirror_clamp_to_edge, shader_float_controls, swapchain). Isso e normal e NAO e o
+    problema. Em particular VK_EXT_transform_feedback aparece [off] mas NAO e necessaria: o streamout deste Cemu e feito por escrita em buffer de storage no vertex
+    shader (m_xfbRingBuffer; recurso vertexPipelineStoresAndAtomics = true). Features essenciais todas true (geometryShader, depthClamp, logicOp, independentBlend,
+    textureCompressionBC, shaderStorageImage*, etc.). As unicas [off] que o emulador desliga DE PROPOSITO sao attachment_feedback_loop e synchronization2 no Turnip
+    (teste antigo contra um crash em vkQueueSubmit): agora ha interruptor "Turnip: manter extensoes opcionais" (mandacaru_turnip_full_ext, desligado por padrao,
+    precisa reiniciar o app); o arquivo vk_turnip_full_ext antigo continua valendo.
+ ARQUIVOS ALTERADOS NESTA RODADA
+    src/Cafe/HW/Latte/Core/LatteRenderTarget.cpp (depuracao: alvo bruto)
+    src/Cafe/HW/Latte/Renderer/Vulkan/VulkanRenderer.cpp (interruptor Turnip)
+    src/config/CemuConfig.h, src/config/CemuConfig.cpp
+    src/android/app/src/main/cpp/NativeSettings.cpp
+    src/android/app/src/main/java/info/cemu/cemu/nativeinterface/NativeSettings.kt
+    src/android/app/src/main/java/info/cemu/cemu/settings/experimental/ExperimentalSettingsScreen.kt
