@@ -12,6 +12,7 @@
 
 #include "Cafe/HW/Latte/Core/LattePerformanceMonitor.h"
 void Mandacaru_CountDraw(uint32 width, uint32 height, uint32 vertexCount, uint32 instanceCount); // Mandacaru (diagnostico), definido em LattePerformanceMonitor.cpp
+extern std::atomic<uint64> g_latteSkipRtInvalid, g_latteSkipNoAttach, g_latteSkipShaderErr, g_latteSkipSpecial8, g_latteSkipSpecial5; // Mandacaru (diagnostico), definidos em LattePerformanceMonitor.cpp
 extern std::atomic<uint64> g_latteDrawsSkippedNoPipeline; // Mandacaru (diagnostico), definido em LattePerformanceMonitor.cpp
 #include "Cafe/HW/Latte/Core/LatteShader.h"
 #include "Cafe/HW/Latte/Core/FetchShader.h"
@@ -1364,6 +1365,7 @@ void VulkanRenderer::draw_beginSequence()
 	if (LatteGPUState.activeShaderHasError)
 	{
 		cemuLog_logDebugOnce(LogType::Force, "Skipping drawcalls due to shader error");
+		g_latteSkipShaderErr.fetch_add(1, std::memory_order_relaxed);
 		m_state.drawSequenceSkip = true;
 		cemu_assert_debug(false);
 		return;
@@ -1377,6 +1379,7 @@ void VulkanRenderer::draw_beginSequence()
 		if (!LatteMRT::UpdateCurrentFBO())
 		{
 			debug_printf("Rendertarget invalid\n");
+			g_latteSkipRtInvalid.fetch_add(1, std::memory_order_relaxed);
 			m_state.drawSequenceSkip = true;
 			return; // no render target
 		}
@@ -1384,6 +1387,7 @@ void VulkanRenderer::draw_beginSequence()
 		if (!hasValidFramebufferAttached && !streamoutEnable)
 		{
 			debug_printf("Drawcall with no color buffer or depth buffer attached\n");
+			g_latteSkipNoAttach.fetch_add(1, std::memory_order_relaxed);
 			m_state.drawSequenceSkip = true;
 			return; // no render target
 		}
@@ -1434,11 +1438,13 @@ void VulkanRenderer::draw_execute_first(uint32 baseVertex, uint32 baseInstance, 
 	// fast clear color as depth
 	if (LatteGPUState.contextNew.GetSpecialStateValues()[8] != 0)
 	{
+		g_latteSkipSpecial8.fetch_add(1, std::memory_order_relaxed);
 		LatteDraw_handleSpecialState8_clearAsDepth();
 		return;
 	}
 	else if (LatteGPUState.contextNew.GetSpecialStateValues()[5] != 0)
 	{
+		g_latteSkipSpecial5.fetch_add(1, std::memory_order_relaxed);
 		draw_handleSpecialState5();
 		return;
 	}
@@ -1625,11 +1631,13 @@ void VulkanRenderer::draw_execute_continued(uint32 baseVertex, uint32 baseInstan
 	// fast clear color as depth
 	if (LatteGPUState.contextNew.GetSpecialStateValues()[8] != 0)
 	{
+		g_latteSkipSpecial8.fetch_add(1, std::memory_order_relaxed);
 		LatteDraw_handleSpecialState8_clearAsDepth();
 		return;
 	}
 	else if (LatteGPUState.contextNew.GetSpecialStateValues()[5] != 0)
 	{
+		g_latteSkipSpecial5.fetch_add(1, std::memory_order_relaxed);
 		draw_handleSpecialState5();
 		return;
 	}

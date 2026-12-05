@@ -1,4 +1,5 @@
 #include "Cafe/HW/Latte/Renderer/Vulkan/VulkanRenderer.h"
+extern std::atomic<uint64> g_latteOccStarted, g_latteOccDone, g_latteOccNonZero, g_latteOccSamples; // Mandacaru (diagnostico), definidos em LattePerformanceMonitor.cpp
 
 class LatteQueryObjectVk : public LatteQueryObject
 {
@@ -73,6 +74,7 @@ void LatteQueryObjectVk::beginFragment()
 
 void LatteQueryObjectVk::begin()
 {
+	g_latteOccStarted.fetch_add(1, std::memory_order_relaxed); // Mandacaru (diagnostico)
 	m_vkQueryEnded = false;
 	m_hasActiveQuery = true;
 	beginFragment();
@@ -103,6 +105,11 @@ void LatteQueryObjectVk::handleFinishedFragments()
 		if (!m_rendererVk->HasCommandBufferFinished(it.m_finishCommandBuffer))
 			break;
 		m_acccumulatedSum += m_rendererVk->m_occlusionQueries.ptrQueryResults[it.queryIndex];
+		// Mandacaru (diagnostico): a visibilidade medida pela GPU e o que o MergeVisibleNodesGPUVisibility do jogo consome
+		g_latteOccDone.fetch_add(1, std::memory_order_relaxed);
+		if (m_rendererVk->m_occlusionQueries.ptrQueryResults[it.queryIndex] != 0)
+			g_latteOccNonZero.fetch_add(1, std::memory_order_relaxed);
+		g_latteOccSamples.fetch_add(m_rendererVk->m_occlusionQueries.ptrQueryResults[it.queryIndex], std::memory_order_relaxed);
 		releaseQueryIndex(it.queryIndex);
 		list_queryFragments.erase(list_queryFragments.begin());
 	}

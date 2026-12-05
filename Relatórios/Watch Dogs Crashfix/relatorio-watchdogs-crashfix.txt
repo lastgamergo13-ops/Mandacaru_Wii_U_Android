@@ -1012,3 +1012,39 @@ crash.
     src/android/app/src/main/cpp/NativeSettings.cpp
     src/android/app/src/main/java/info/cemu/cemu/nativeinterface/NativeSettings.kt
     src/android/app/src/main/java/info/cemu/cemu/settings/experimental/ExperimentalSettingsScreen.kt
+
+
+33. TESTE DO "ALVO BRUTO" (5 logs + 5 screenshots do usuario): O MUNDO 3D E RENDERIZADO; O QUE FALHA E A COMPOSICAO FINAL
+-----------------------------------------------------------------------------------------------------------------------
+ a) Resultados do usuario [OBSERVADO nos screenshots]:
+      - Depuracao DESLIGADA (normal): tela com "Loading..." velho + HUD empilhado, sem mundo (7,8 fps).
+      - Cena 3D 1152x656 - cor 1 (#2): APARECE O MUNDO: beco com predio de tijolos, luz, o personagem de chapeu em silhueta (13,6 fps) e, em outro momento, so o
+        CEU/mar; as vezes volta o "Loading...".
+      - Cena 3D 1152x656 - cor 2 (#3): o mesmo mundo, mas aparece o personagem em VERMELHO (mascara/silhueta).
+      - Pos-processamento 864x480 (#5): aparece o MAPA-MUNDI do jogo perfeito (o usuario ficou "preso no mapa", sem conseguir sair).
+      - Pos-processamento 576x336 (#4): buffer de efeito bugado/embaralhado; o usuario precisou apertar varios botoes para algo aparecer.
+ b) CONCLUSOES:                                                                                                     [PROVADO pelos screenshots]
+      - A geometria, a iluminacao e o personagem do mundo sao renderizados CORRETAMENTE no alvo 1152x656 (cor 1). O Crash fix, os shaders e os absorvedores nao
+        estragam a cena.
+      - O jogo aceita entrada e avanca (mapa, tiros) sem a tela "de carregamento" bloquear nada.
+      - O que NAO acontece no modo normal e a etapa FINAL que leva essa imagem para o buffer da TV (composicao/upscale 1152x656 -> 1280x720): o buffer da TV
+        fica com o primeiro quadro completo (o "Loading..." estatico, barra sempre em ~70% em TODOS os screenshots) e o HUD e desenhado em cima, quadro apos
+        quadro, empilhando. E exatamente o padrao de "quadro velho": nada limpa nem sobrescreve o buffer.
+ c) EVIDENCIA NOS LOGS (desenhos por alvo, taxas medias): no modo normal o alvo 1280x1280 (sombra do sol) NAO aparece e 1280x720 so recebe ~640 vertices/quadro;
+    nos modos de depuracao (em que o usuario apertou botoes/andou) aparece 1280x1280 (150 desenhos/s) e 1280x720 sobe para 132 kvert/s (cor 1). Ou seja, o
+    quadro "completo" do jogo so e produzido quando ha interacao.
+ d) DESCARTADO: quarentena de pipelines (nenhum log tem "[Quarentena] ... serao PULADOS", entao vk_quarantine nao esta ativo); pipelines pendentes (fila 0);
+    extensoes Vulkan "[off]" (secao 32); crash de ponteiro lixo (absorvedores + V2.2).
+ e) HIPOTESES RESTANTES para o passo final nao escrever no buffer da TV (nao provadas): (1) o jogo mantem a UI de carregamento ativa e nao executa a composicao
+    final ate receber um evento que nao chega sem entrada do jogador; (2) o desenho da composicao e PULADO silenciosamente (alvo de render invalido,
+    estado especial, etc.); (3) o resultado das consultas de oclusao (visibilidade pela GPU, que o MergeVisibleNodesGPUVisibility consome) e zero/lixo.
+ f) NOVOS LOGS (ligados por "Logs de diagnostico extras", linhas [Perf] a cada ~5 s):
+      "[Perf] sequencias de desenho puladas (acumulado): alvo de render invalido=N sem anexo=N erro de shader=N estado especial 8 (clear)=N estado especial 5=N"
+      "[Perf] consultas de oclusao (visibilidade pela GPU, acumulado): iniciadas=N fragmentos concluidos=N com amostras>0=N soma de amostras=N"
+    Leitura: alvo de render invalido/sem anexo > 0 e crescendo = a composicao esta sendo pulada (hipotese 2); consultas com amostras>0 = 0 mesmo com muitas
+    concluidas = visibilidade da GPU zerada (hipotese 3); tudo normal e a UI de carregamento ainda ativa = hipotese 1 (o jogo espera algo).
+ PROXIMO TESTE: rodar com a depuracao DESLIGADA, apertar botoes/andar um pouco (como nos testes) e mandar o log; comparar essas linhas com o log "normal" parado.
+ ARQUIVOS ALTERADOS NESTA RODADA
+    src/Cafe/HW/Latte/Core/LattePerformanceMonitor.cpp
+    src/Cafe/HW/Latte/Renderer/Vulkan/VulkanRendererCore.cpp
+    src/Cafe/HW/Latte/Renderer/Vulkan/VulkanQuery.cpp

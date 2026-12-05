@@ -8,6 +8,9 @@
 #include <atomic>
 std::atomic<uint64> g_latteDrawsSkippedNoPipeline{0}; // Mandacaru (diagnostico)
 std::atomic<sint32> g_latteAsyncPipelinePending{0}; // Mandacaru (diagnostico)
+// Mandacaru (diagnostico): motivos de desenho/sequencia pulado e resultados das consultas de oclusao (visibilidade pela GPU)
+std::atomic<uint64> g_latteSkipRtInvalid{0}, g_latteSkipNoAttach{0}, g_latteSkipShaderErr{0}, g_latteSkipSpecial8{0}, g_latteSkipSpecial5{0};
+std::atomic<uint64> g_latteOccStarted{0}, g_latteOccDone{0}, g_latteOccNonZero{0}, g_latteOccSamples{0};
 
 // Mandacaru (diagnostico): desenhos EXECUTADOS por tamanho do alvo de render (FBO ativo), acumulados entre dois logs [Perf]. Serve para saber se a
 // geometria do mundo chega ao alvo da cena (ex.: 1152x656) ou se so o HUD (1280x720 etc.) e desenhado.
@@ -171,6 +174,8 @@ void LattePerformanceMonitor_frameEnd()
 					const uint64 skippedNow = g_latteDrawsSkippedNoPipeline.load(std::memory_order_relaxed);
 					cemuLog_log(LogType::Force, "[Perf] pipelines: desenhos pulados por pipeline nao pronto = {} (+{} desde o ultimo log) | pipelines na fila de compilacao assincrona = {}", skippedNow, skippedNow - s_lastSkipped, (sint32)g_latteAsyncPipelinePending.load(std::memory_order_relaxed));
 					s_lastSkipped = skippedNow;
+					cemuLog_log(LogType::Force, "[Perf] sequencias de desenho puladas (acumulado): alvo de render invalido={} sem anexo={} erro de shader={} estado especial 8 (clear)={} estado especial 5={}", g_latteSkipRtInvalid.load(), g_latteSkipNoAttach.load(), g_latteSkipShaderErr.load(), g_latteSkipSpecial8.load(), g_latteSkipSpecial5.load());
+					cemuLog_log(LogType::Force, "[Perf] consultas de oclusao (visibilidade pela GPU, acumulado): iniciadas={} fragmentos concluidos={} com amostras>0={} soma de amostras={}", g_latteOccStarted.load(), g_latteOccDone.load(), g_latteOccNonZero.load(), g_latteOccSamples.load());
 					{
 						std::string perRt;
 						for (auto& slot : g_mandacaruRtDraws)
