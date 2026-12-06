@@ -918,6 +918,27 @@ void LatteRenderTarget_copyToBackbuffer(LatteTextureView* textureView, bool isPa
 			textureView = s_mandacaruDebugView[dbg];
 		}
 	}
+	{
+		// Mandacaru (diagnostico): o que o jogo entrega para a TV? Registra a textura apresentada (tamanho/formato/endereco) e se ela e o mesmo alvo
+		// de cena que recebeu desenhos neste quadro. ~1 linha a cada 150 apresentacoes da TV.
+		if (!isPadView && GetConfig().mandacaru_extra_diagnostics.GetValue())
+		{
+			static uint32 s_presentCounter = 0;
+			if ((s_presentCounter++ % 150) == 0)
+			{
+				std::string cenas;
+				for (sint32 m = 1; m <= 5; m++)
+				{
+					if (!s_mandacaruDebugView[m])
+						continue;
+					const LatteTexture* bt = s_mandacaruDebugView[m]->baseTexture;
+					cenas += fmt::format(" | #{} {}x{} fmt={:04x} end={:08x} quadro={}{}", m, bt->width, bt->height, (uint32)bt->format, (uint32)bt->physAddress, s_mandacaruDebugFrame[m], s_mandacaruDebugView[m] == textureView ? " <== E O QUE A TV RECEBE" : "");
+				}
+				const LatteTexture* pt = textureView->baseTexture;
+				cemuLog_log(LogType::Force, "[Present] TV recebe {}x{} fmt={:04x} end={:08x} (quadro {}){}", pt->width, pt->height, (uint32)pt->format, (uint32)pt->physAddress, (uint64)LatteGPUState.frameCounter, cenas);
+			}
+		}
+	}
 	// make sure texture is updated to latest data in cache
 	LatteTexture_UpdateDataToLatest(textureView->baseTexture);
 	// mark source texture as still in use

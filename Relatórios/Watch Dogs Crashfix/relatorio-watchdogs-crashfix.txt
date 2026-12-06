@@ -1048,3 +1048,24 @@ crash.
     src/Cafe/HW/Latte/Core/LattePerformanceMonitor.cpp
     src/Cafe/HW/Latte/Renderer/Vulkan/VulkanRendererCore.cpp
     src/Cafe/HW/Latte/Renderer/Vulkan/VulkanQuery.cpp
+
+
+34. LOG log_prev_20261205_205255 (build 94a6b4b1): OS CONTADORES NOVOS ELIMINAM 2 HIPOTESES; O QUE FALTA SABER E O QUE A TV RECEBE
+------------------------------------------------------------------------------------------------------------------------------
+ a) Sem crash; 6 min de jogo; Crash fix V2 + absorvedores; freio de memoria ligou (RAM livre 1097 MB, nativo 403 MB).         [OBSERVADO]
+ b) SEQUENCIAS DE DESENHO PULADAS (acumulado): alvo de render invalido=0, erro de shader=0, estado especial 8=0, estado especial 5=0; "sem anexo" 0 -> 3.296 (20:51)
+    -> 6.812 (20:52), ~35/s (~3 por quadro). "Sem anexo" e o comportamento previsto do Cemu para desenhos sem buffer de cor E sem profundidade (sem saida
+    visivel: mascara de cor zerada). Logo a composicao final NAO esta sendo pulada em silencio por alvo invalido/erro de shader/estado especial. [HIPOTESE 2 NAO SUSTENTADA]
+ c) CONSULTAS DE OCLUSAO (visibilidade pela GPU): 10.456 iniciadas, 10.548 fragmentos concluidos, 1.362 (13%) com amostras>0, soma de 41,8 milhoes de amostras. Os
+    resultados chegam e nao sao todos zero. [HIPOTESE 3 (visibilidade zerada) NAO SUSTENTADA]
+ d) STREAMING [OBSERVADO]: o jogo continua lendo windy_city.dat (posicao 0x5be81000 -> 0x8a2f0000), windy_city_english.dat e windy_city_nand.dat: 9-95 MB por minuto,
+    leituras de ~110-190 KB; nao esta parado em E/S.
+ e) RESTA: (1) o jogo nao produz o quadro final (composicao -> buffer da TV) ate receber algo (nos testes com depuracao o usuario apertou botoes e o jogo avancou);
+    (2) a composicao e feita por jobs (JobScheduler2) que o contorno dos crashes deixa incompletos: as listas de desenho da CENA existem (alvo 1152x656 ok) mas a do passo
+    final nao.
+ f) NOVO LOG "[Present] TV recebe WxH fmt=.. end=.. (quadro N) | #k WxH fmt=.. end=.. quadro=.. <== E O QUE A TV RECEBE" (LatteRenderTarget.cpp, 1 a cada 150 quadros, com
+    "Logs de diagnostico extras"): mostra QUAL textura o jogo entrega a TV no modo normal e se e o mesmo alvo de cena que recebe desenhos. Se a TV receber um buffer
+    1280x720 que nao e nenhum alvo de cena, a composicao para esse buffer nao esta sendo desenhada (ou desenhada vazia).
+ PROXIMO TESTE: modo normal (depuracao DESLIGADA), apertando botoes/andando ~1-2 min; mandar screenshot + log. Pergunta: no modo normal COM interacao o mundo aparece?
+ ARQUIVO ALTERADO NESTA RODADA
+    src/Cafe/HW/Latte/Core/LatteRenderTarget.cpp
