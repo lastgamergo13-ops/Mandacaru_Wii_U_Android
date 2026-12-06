@@ -116,6 +116,13 @@ jobs:
           # Mandacaru: a falha "Plugin [id: 'org.jetbrains.kotlin.plugin.compose', version: '2.3.20'] was not found" (Kotlin 2.3.20 existe e ja
           # resolveu em builds anteriores) e transitoria de rede/repositorio, e as tentativas 2-4 falhavam em 3 s porque o Gradle reaproveitava a
           # falha em cache. Agora: timeouts/retries de repositorio maiores e, a partir da 2a tentativa, para o daemon e usa --refresh-dependencies.
+          # Mandacaru (diagnostico): imprime o codigo HTTP com que este runner enxerga o plugin do Kotlin Compose 2.3.20 em cada repositorio. Se aparecer
+          # 000/403/404 em todos, o problema e a rede/bloqueio do runner (nao o projeto); se algum der 200, o Gradle deveria resolver.
+          PLUGIN_PATH="org/jetbrains/kotlin/plugin/compose/org.jetbrains.kotlin.plugin.compose.gradle.plugin/2.3.20/org.jetbrains.kotlin.plugin.compose.gradle.plugin-2.3.20.pom"
+          for base in "https://plugins.gradle.org/m2" "https://repo.maven.apache.org/maven2" "https://repo1.maven.org/maven2" "https://maven-central.storage-download.googleapis.com/maven2"; do
+            echo "Repositorio $base -> HTTP $(curl -s -o /dev/null -L --max-time 30 -w '%{http_code}' "$base/$PLUGIN_PATH" || echo erro)"
+          done
+
           export GRADLE_OPTS="${GRADLE_OPTS:-} -Dorg.gradle.internal.http.connectionTimeout=60000 -Dorg.gradle.internal.http.socketTimeout=60000 -Dorg.gradle.internal.repository.max.retries=6 -Dorg.gradle.internal.repository.initial.backoff=3000"
           for attempt in 1 2 3 4 5; do
             extra=""

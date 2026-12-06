@@ -1069,3 +1069,21 @@ crash.
  PROXIMO TESTE: modo normal (depuracao DESLIGADA), apertando botoes/andando ~1-2 min; mandar screenshot + log. Pergunta: no modo normal COM interacao o mundo aparece?
  ARQUIVO ALTERADO NESTA RODADA
     src/Cafe/HW/Latte/Core/LatteRenderTarget.cpp
+
+
+35. ERRO NO CI "Build Cemu" (logs_128766392915.zip): O MESMO PLUGIN DO KOTLIN, AGORA PERSISTENTE (5 TENTATIVAS COM --refresh-dependencies)
+------------------------------------------------------------------------------------------------------------------------------------
+ a) "Plugin [id: 'org.jetbrains.kotlin.plugin.compose', version: '2.3.20'] was not found" em Google, MavenRepo e Gradle Central Plugin Repository, nas 5 tentativas (32 s,
+    depois 13 s cada), sem mensagem de rede. O download do Gradle 9.3.1 (services.gradle.org) funciona. Falha na CONFIGURACAO, antes de compilar qualquer codigo. [PROVADO no log]
+ b) O plugin 2.3.20 EXISTE no Gradle Plugin Portal (publicado em 16/03/2026, ao lado de 2.3.21, 2.4.0...). Entao NAO e versao inexistente nem erro do projeto: o runner nao
+    esta enxergando os repositorios (404/bloqueio). O build de 01/12 resolveu o mesmo plugin.                                              [PROVADO + INFERENCIA]
+ c) MUDANCAS:
+      - src/android/settings.gradle.kts: espelho de reserva do Maven Central hospedado pelo Google (maven-central.storage-download.googleapis.com) em pluginManagement e em
+        dependencyResolutionManagement (so e usado se os repositorios anteriores nao acharem o artefato);
+      - .github/workflows/mandacaru_wiiu.yml: ANTES do Gradle, imprime "Repositorio <url> -> HTTP <codigo>" para o POM do plugin em 4 hosts (plugins.gradle.org, repo.maven.apache.org,
+        repo1.maven.org e o espelho do Google). Leitura: 000/403/404 em todos = rede/bloqueio do runner; 200 em algum = o Gradle deveria resolver (me mande o log).
+    NAO testado no GitHub.
+ d) SE CONTINUAR: rode de novo mais tarde (pode ser indisponibilidade do GitHub/Maven) e mande o trecho "Repositorio ... -> HTTP ..." do log do passo "Build Cemu".
+ ARQUIVOS ALTERADOS NESTA RODADA
+    src/android/settings.gradle.kts
+    .github/workflows/mandacaru_wiiu.yml
