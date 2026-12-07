@@ -178,6 +178,8 @@ fun ScreenContentWithGamePanel(
     onEditProfile: () -> Unit,
     onFavoriteChanged: (Boolean) -> Unit,
     onRemoveShaderCaches: () -> Unit,
+    onInstallShaderCache: (() -> Unit)? = null,
+    shaderCacheRefreshKey: Int = 0,
     snackbarHost: @Composable () -> Unit = {},
     actions: @Composable RowScope.() -> Unit = {},
     contentModifier: Modifier = Modifier.padding(8.dp),
@@ -197,6 +199,8 @@ fun ScreenContentWithGamePanel(
                 onEditProfile = onEditProfile,
                 onFavoriteChanged = onFavoriteChanged,
                 onRemoveShaderCaches = onRemoveShaderCaches,
+                onInstallShaderCache = onInstallShaderCache,
+                shaderCacheRefreshKey = shaderCacheRefreshKey,
             )
             Column(
                 modifier = contentModifier

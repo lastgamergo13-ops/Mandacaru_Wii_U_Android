@@ -1,6 +1,8 @@
 package info.cemu.cemu.games.details
 
 import android.content.ClipData
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -9,20 +11,29 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.LocalClipboard
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import info.cemu.cemu.common.ui.components.ScreenContentWithGamePanel
 import info.cemu.cemu.common.ui.localization.regionToString
 import info.cemu.cemu.common.ui.localization.tr
+import info.cemu.cemu.games.shadercache.ShaderCacheInstallException
+import info.cemu.cemu.games.shadercache.ShaderCacheInstaller
 import info.cemu.cemu.nativeinterface.NativeGameTitles
 import info.cemu.cemu.nativeinterface.NativeGameTitles.Game
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
@@ -40,6 +51,28 @@ fun GameDetailsScreen(
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
     val clipboard = LocalClipboard.current
+    val context = LocalContext.current
+    var installingShaderCache by remember { mutableStateOf(false) }
+    var shaderCacheRefreshKey by remember { mutableIntStateOf(0) }
+    val shaderCachePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri == null || installingShaderCache) return@rememberLauncherForActivityResult
+        installingShaderCache = true
+        scope.launch {
+            val message = withContext(Dispatchers.IO) {
+                try {
+                    ShaderCacheInstaller.install(context, uri, game.titleId)
+                } catch (e: ShaderCacheInstallException) {
+                    e.message ?: tr("Could not install the shader cache")
+                } catch (e: Exception) {
+                    tr("Could not install the shader cache")
+                }
+            }
+            installingShaderCache = false
+            shaderCacheRefreshKey++
+            snackbarHostState.currentSnackbarData?.dismiss()
+            snackbarHostState.showSnackbar(message)
+        }
+    }
 
     @Composable
     fun <T> TitleDetailsEntry(entryName: String, entryData: T?) {
@@ -79,9 +112,20 @@ fun GameDetailsScreen(
         onFavoriteChanged = { NativeGameTitles.setGameTitleFavorite(game.titleId, it) },
         onRemoveShaderCaches = {
             NativeGameTitles.removeShaderCacheFilesForTitle(game.titleId)
+            shaderCacheRefreshKey++
             scope.launch { snackbarHostState.showSnackbar(tr("Shader caches removed")) }
         },
+        onInstallShaderCache = {
+            if (!installingShaderCache) shaderCachePicker.launch(arrayOf("*/*"))
+        },
+        shaderCacheRefreshKey = shaderCacheRefreshKey,
     ) {
+        if (installingShaderCache) {
+            Text(
+                text = tr("Installing shader cache…"),
+                modifier = Modifier.padding(8.dp),
+            )
+        }
         TitleDetailsEntry(entryName = tr("Title name"), entryData = game.name)
         TitleDetailsEntry(entryName = tr("Title ID"), entryData = game.titleId)
         TitleDetailsEntry(entryName = tr("Version"), entryData = game.version)

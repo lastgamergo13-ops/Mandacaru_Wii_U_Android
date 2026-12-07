@@ -41,6 +41,8 @@ public:
 
 	void UseCompression(bool enable) { enableCompression = enable; };
 
+	uint32 GetExtraVersion() const { return extraVersion; }
+
 	void AddFile(const FileName&& name, const uint8* fileData, sint32 fileSize);
 	void AddFileAsync(const FileName& name, const uint8* fileData, sint32 fileSize);
 	bool DeleteFile(const FileName&& name);

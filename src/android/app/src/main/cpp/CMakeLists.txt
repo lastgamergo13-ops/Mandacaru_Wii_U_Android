@@ -22,6 +22,7 @@ add_library(CemuAndroid SHARED
         NativeLocalization.cpp
         NativeLogging.cpp
         NativeSettings.cpp
+        NativeShaderCache.cpp
         NativeRenderer.cpp
         NativeCheats.cpp
         NativeSwkbd.cpp

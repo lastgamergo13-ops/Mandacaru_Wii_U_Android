@@ -39,8 +39,10 @@ fun GameSidePanel(
     onEditProfile: () -> Unit,
     onFavoriteChanged: (Boolean) -> Unit,
     onRemoveShaderCaches: () -> Unit,
+    onInstallShaderCache: (() -> Unit)? = null,
+    shaderCacheRefreshKey: Int = 0,
 ) {
-    val gameHasShaderCaches = rememberSaveable {
+    val gameHasShaderCaches = rememberSaveable(shaderCacheRefreshKey) {
         NativeGameTitles.titleHasShaderCacheFiles(game.titleId)
     }
 
@@ -86,6 +88,17 @@ fun GameSidePanel(
                     .fillMaxWidth()
                     .padding(vertical = 10.dp),
             )
+            if (onInstallShaderCache != null) {
+                Text(
+                    text = tr("Install shader cache"),
+                    color = SteamDeckColors.TextPrimary,
+                    fontSize = 14.sp,
+                    modifier = Modifier
+                        .clickable(onClick = dropUnlessResumed(block = onInstallShaderCache))
+                        .fillMaxWidth()
+                        .padding(vertical = 10.dp),
+                )
+            }
             Text(
                 text = tr("Remove shader caches"),
                 color = if (gameHasShaderCaches) SteamDeckColors.Danger else SteamDeckColors.TextSecondary,

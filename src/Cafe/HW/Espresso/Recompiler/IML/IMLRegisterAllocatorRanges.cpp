@@ -410,7 +410,22 @@ void IMLRA_TrimRangeToUse(raLivenessRange* range)
 		// special case where we trim ranges extending from other segments to a single instruction edge
 		cemu_assert_debug(!range->interval.start.IsInstructionIndex() || !range->interval.end.IsInstructionIndex());
 		if(range->interval.start.IsInstructionIndex())
-			range->interval.start = range->interval.end;
+		{
+			// On a segment ending with a suffix instruction (e.g. CJUMP/JUMP), a preload for the next
+			// segment must start at the suffix instruction's input edge (just like IMLRA_extendAbstractRangeToEndOfSegment),
+			// not RA_INTER_RANGE_END; otherwise GenerateSegmentMoveInstructions2 drops the R_NAME load after the suffix!
+			if (range->interval.end.ConnectsToNextSegment() && range->imlSegment->HasSuffixInstruction())
+			{
+				raInstructionEdge suffixInputEdge;
+				suffixInputEdge.Set(range->imlSegment->GetSuffixInstructionIndex(), true);
+				if (range->interval.start < suffixInputEdge)
+					range->interval.start = suffixInputEdge;
+			}
+			else
+			{
+				range->interval.start = range->interval.end;
+			}
+		}
 		if(range->interval.end.IsInstructionIndex())
 			range->interval.end = range->interval.start;
 		return;

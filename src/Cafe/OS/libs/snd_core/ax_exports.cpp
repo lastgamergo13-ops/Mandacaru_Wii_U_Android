@@ -407,6 +407,7 @@ namespace snd_core
 		cafeExportRegister("snd_core", AXSetVoiceState, LogType::SoundAPI);
 		cafeExportRegister("snd_core", AXSetVoiceType, LogType::SoundAPI);
 		cafeExportRegister("snd_core", AXSetVoiceAdpcmLoop, LogType::SoundAPI);
+		cafeExportRegister("snd_core", AXDecodeAdpcmData, LogType::SoundAPI);
 		cafeExportRegister("snd_core", AXSetVoiceSrc, LogType::SoundAPI);
 		cafeExportRegister("snd_core", AXSetVoiceSrcType, LogType::SoundAPI);
 		cafeExportRegister("snd_core", AXSetVoiceSrcRatio, LogType::SoundAPI);
@@ -615,6 +616,7 @@ namespace snd_core
 			cafeExportRegister("sndcore2", AXSetMultiVoiceState, LogType::SoundAPI);
 			cafeExportRegister("sndcore2", AXSetMultiVoiceAdpcmLoop, LogType::SoundAPI);
 			cafeExportRegister("sndcore2", AXIsMultiVoiceRunning, LogType::SoundAPI);
+			cafeExportRegister("sndcore2", AXDecodeAdpcmData, LogType::SoundAPI);
 
 			RegisterVoiceFunctions();
 		};
