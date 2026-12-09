@@ -92,6 +92,8 @@ LatteTextureReadbackInfoGL::LatteTextureReadbackInfoGL(LatteTextureView* texture
 		cemuLog_logDebug(LogType::Force, "Unsupported texture readback format {:04x}", (uint32)textureView->format);
 		return;
 	}
+	// linhas empacotadas (glReadPixels com PIXEL_PACK_BUFFER): bytes entre linhas em GetData()
+	m_rowPitch = baseTexture->height ? (uint32)(m_image_size / baseTexture->height) : 0;
 }
 
 LatteTextureReadbackInfoGL::~LatteTextureReadbackInfoGL()
