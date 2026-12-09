@@ -1,0 +1,122 @@
+hash;data;assunto;classe;obs
+10ba5585;2026-09-09;PPCRec: Fix sthbrx changing the address register;A;relevante p/ ARM64/GPU/compat
+9a5b3301;2026-09-09;PPCRec: Fix mcrfs and fcmpo using the wrong instruction;A;relevante p/ ARM64/GPU/compat
+8cf39971;2026-09-09;PPCRec: Fix subfic carry when subtracting from -1;A;relevante p/ ARM64/GPU/compat
+a81a28cc;2026-09-10;RPL: Refactor RPL loader + robustness improvements;A;
+c231df47;2026-10-04;PPCRec: Separate stfs from paired-single stores;A;
+c174b2dd;2026-10-04;PPCRec: Allow cold code after the main code;A;relevante p/ ARM64/GPU/compat
+908f10cc;2026-10-04;PPCRec: Add x64 helpers for stfs conversion;A;x64: nao afeta o Android, entra para os proximos commits aplicarem sem conflito
+22a2a3ee;2026-10-04;PPCRec: Fix stfs conversion on x64;A;x64: nao afeta o Android, entra para os proximos commits aplicarem sem conflito
+278500f5;2026-10-04;PPCRec: Fix stfs conversion on ARM64;A;relevante p/ ARM64/GPU/compat
+fe6720c5;2026-10-04;PPCRec: Fix x64 memory accesses using R12;A;x64: nao afeta o Android, entra para os proximos commits aplicarem sem conflito
+9cbb00a2;2026-10-04;PPCRec: Fix division by zero and signed overflow;A;relevante p/ ARM64/GPU/compat
+7326b8f2;2026-10-04;PPCRec: Speed up stfs for values already rounded to single precision;A;relevante p/ ARM64/GPU/compat
+c9c43737;2026-10-04;PPCRec: Use a single 64-bit store for x64 stfd;A;x64: nao afeta o Android, entra para os proximos commits aplicarem sem conflito
+aa5032cc;2026-10-04;PPCRec: Optimize single-precision stores on AArch64;A;relevante p/ ARM64/GPU/compat
+cc6fea12;2026-10-04;PPCRec: Lower optimized single-precision stores to SINGLE_FTZ;A;relevante p/ ARM64/GPU/compat
+8303fede;2026-10-13;PPCRec: Save XMM6-XMM15 on x64 recompiler entry;A;x64: nao afeta o Android, entra para os proximos commits aplicarem sem conflito
+540487bf;2026-10-13;PPCRec: Speed up x64 recompiler entry;A;x64: nao afeta o Android, entra para os proximos commits aplicarem sem conflito
+d1ca2e98;2026-10-22;PPCRec: Fix function scanning reading unmapped memory;A;relevante p/ ARM64/GPU/compat
+bb28394c;2026-10-25;HLE: Bind guest PPC/IOSU variables to lifetime of their module;A;
+8699409c;2026-11-01;linux: Fix various compiler warnings (#2105);O;
+3f8dd913;2026-11-01;PPCRec: Code cleanup and refactoring;A;relevante p/ ARM64/GPU/compat
+cee557d4;2026-09-07;GeneralSettings: Do not enumerate devices while running and disable drop-down;N;
+b2356961;2026-09-10;Latte: Fix destination slice index for texture copies;A;
+73001002;2026-09-10;Latte: Add support for texture readback with non-zero slice index;A;
+bef2d224;2026-09-10;Latte: Refresh source texture before copy;A;
+9d3a4dc6;2026-09-10;Latte: Fix incorrect signedness of LSHR_INT instruction;A;
+c25dbdf8;2026-09-10;Latte: Partial support for mips in texture readback;A;relevante p/ ARM64/GPU/compat
+bda380dd;2026-09-10;Latte+GX2: Improve GX2Invalidate and implement basic tex invalidation;A;
+303915a6;2026-09-10;Latte: Rehash texture immediately if it switches to GPU-updated mode;A;
+afb97632;2026-09-10;Latte: Use correct surface width/height when creating tex copy target;A;
+9743a320;2026-09-10;Latte: Add non-zero mip support to texture readback + refactor;A;relevante p/ ARM64/GPU/compat
+fad88fd3;2026-09-10;Latte: Fix endianness of UINT texture formats;A;relevante p/ ARM64/GPU/compat
+57c89d62;2026-09-10;Latte: Fix barriers and feedback loop disabling too early;A;
+3310f3b8;2026-09-10;Vulkan: Experimental barrier skip when the game does not request it;A;relevante p/ ARM64/GPU/compat
+54ffbed2;2026-09-19;Latte: Handle edge cases in texture hashing for 16-byte compressed texture formats (#2051);A;
+e33db57f;2026-09-19;Latte: Use the Wii U overflow value for MOVA;A;
+c12284f1;2026-09-20;Latte: Refactor texture and vertex fetch constants into unified enum;A;
+fc0a841c;2026-09-20;Latte: Very minor optimization for vertex buffer binding;A;relevante p/ ARM64/GPU/compat
+00bd6c96;2026-09-20;Latte+GX2: Improve GX2SetShaderModeEx and handle uniform mode;A;
+0a2df059;2026-09-20;Latte: Copying a cubemap slice should create the target as 2D/2D_ARRAY;A;
+71d92f66;2026-09-20;Vulkan: Fix imgui leaking viewport/scissor state into game rendering;A;
+4e3c824f;2026-09-30;Latte: Many rendering/shader corrections for Latte, Vulkan, Metal and OpenGL (#2080);A;relevante p/ ARM64/GPU/compat
+0a2b6ff7;2026-10-01;Latte: Fix shader loop regression and improve break accuracy;A;relevante p/ ARM64/GPU/compat
+a079f55c;2026-10-02;Latte: Fix SAMPLE_LB texture offsets;A;
+9a3f9b79;2026-10-02;Latte: Fix SAMPLE_G texture offsets;A;
+32e6628a;2026-10-02;Latte: Support burst for vertex exports;A;
+fced55a9;2026-10-06;Latte: Fix texture readback heuristics for more games;A;relevante p/ ARM64/GPU/compat
+21878f14;2026-10-12;OpenGL: Fix wrong variable used for polygon offset invalidation tracking (#2093);A;
+4a26a3e7;2026-10-15;Metal: Fix ring allocator corruptions due to skipping sync points;N;
+5b8d5133;2026-10-25;general: Small refactor and robustness improvements;O;
+42876aa8;2026-10-26;Latte: Fix texture readback for Color Splash and Xenoblade Chronicles X (#2104);A;relevante p/ ARM64/GPU/compat
+2e0d11ca;2026-10-31;Latte: Zero out remapped uniforms of the opposite mode;A;
+077592d4;2026-10-31;Vulkan: Add support for instance attribute divisor;A;relevante p/ ARM64/GPU/compat
+182b0bc7;2026-10-31;Latte: Special case memcpy-style texture copies;A;
+4716b53c;2026-10-31;Latte+Vulkan+Metal: Improve support for little-endian indices;A;relevante p/ ARM64/GPU/compat
+34b59085;2026-10-31;Latte: Refine heuristic in GetActiveColorBufferMask;A;
+feb7c7b0;2026-11-01;Vulkan: Fix async pipeline compile race condition;A;relevante p/ ARM64/GPU/compat
+51250c02;2026-09-03;Fix `makeCallableExport` (#2049);O;
+fb3d265d;2026-09-10;RPL: Fix race condition when closing Cemu while game is booting;A;relevante p/ ARM64/GPU/compat
+38c6ea18;2026-09-10;Remove mac disclaimer + minor code cleanup;N;
+f0009d8e;2026-09-10;TCL: Yield thread when waiting for ringbuffer space;A;relevante p/ ARM64/GPU/compat
+3277f9f9;2026-09-20;coreinit: Fix export module for OSAllocFromSystem/OSFreeToSystem;A;
+14e74ea3;2026-09-20;nsysnet: Avoid CPU starvation when games call select in a loop;A;relevante p/ ARM64/GPU/compat
+0d8ff87b;2026-09-20;GX2: Check actual connection status in GX2SetDRCConnectCallback;A;
+0314ec91;2026-09-20;GX2: Set correct shader mode default;A;
+e24374a1;2026-09-21;coreinit: fix OSTicksToCalendarTime accuracy w/ leap years;A;
+091a711f;2026-10-04;coreinit: Disable default NaN mode on ARM;A;relevante p/ ARM64/GPU/compat
+c8a5e25d;2026-10-13;coreinit: Ignore OSSetAlarm calls with a non-positive delay;A;relevante p/ ARM64/GPU/compat
+b93335be;2026-10-13;coreinit: Fix periodic alarms with a start time in the future;A;relevante p/ ARM64/GPU/compat
+f38c013b;2026-10-13;coreinit: Fix reading past the end of the host alarm list;A;relevante p/ ARM64/GPU/compat
+ae937e78;2026-10-13;coreinit: Add OSSetAlarmTag and OSCancelAlarms;A;relevante p/ ARM64/GPU/compat
+2c212b52;2026-10-13;coreinit: Add the alarm queue functions;A;relevante p/ ARM64/GPU/compat
+a53cf0ec;2026-10-15;h264: Clean-up debug H264 log statement;A;
+0e4fc41f;2026-10-22;sndcore: Fix DRC device mix mask indexing;A;relevante p/ ARM64/GPU/compat
+934329f9;2026-10-22;GX2: Fix flush not starting a bigger cmd buffer when empty;A;relevante p/ ARM64/GPU/compat
+f3f85d9e;2026-10-25;coreinit: Close open IPC handles on title shutdown;A;
+c15df109;2026-10-25;HLE: Fix missing registration of nn_sl;A;
+a3c4d359;2026-10-25;nn_fp: Remove double constinit;A;
+5b430d65;2026-10-25;coreinit: Clean up more state on title shutdown;A;
+0fa6cd02;2026-10-25;dmae+tcl+ntag+nfc: Reset state on title start;A;
+bfb15452;2026-10-25;GX2: Reset more state on title start;A;
+fe5ef4bf;2026-10-25;mic+nn_aoc+nn_fp: Reset more state on title start;A;
+02b5f211;2026-10-25;H264: Properly reset state and fix session cleanup;A;
+9bfdf816;2026-10-25;HLE: Reset more state correctly + related tweaks;A;
+83904818;2026-10-25;nlibcurl: Rework for better accuracy;A;
+1f29e853;2026-10-25;nsysnet: Implement blocking accept + smaller fixes;A;
+2d600762;2026-10-25;util: Clean up PPCConcurrentQueue and guard against push during shutdown;A;
+5f10237e;2026-10-26;coreinit: Add FSTimeToCalendarTime (#1592);A;
+04453d71;2026-10-31;GX2: Implement GX2RSetPixelUniformBlock;A;
+b6121dc3;2026-10-31;debugging: Also use local and weak symbols;O;
+0df18ba8;2026-10-31;coreinit: Avoid crash on title exit in OSFreeToSystem;A;relevante p/ ARM64/GPU/compat
+3b103161;2026-11-04;nlibcurl: Respect proxy option in settings.xml;A;
+54d03923;2026-09-10;General code cleanup + various smaller fixes;O;
+7945f102;2026-09-10;input+kpad: Avoid overwriting values before use;O;
+52881127;2026-10-25;input: Only start wiimote workers if Wii Remotes are actually used;O;
+95efc3fd;2026-09-10;prudp: Fix syn packet length check + read data payload size correctly;A;
+f07c987d;2026-09-10;nex+fp: Fix retry timeout;A;
+a1cd67ca;2026-09-10;UI: Refactor auto-updater and make it more robust;N;
+89af5432;2026-09-10;debugging: Added RPX dump option;N;
+8a471c89;2026-09-10;docs: Move contribution guidelines to separate file + text tweaks;N;
+3d5881ac;2026-09-20;util: Added small frame based CPU benchmark helper;O;
+b1fe77e9;2026-09-22;Refactor ELF reader class;O;
+5e09ec72;2026-09-23;UI: Various (macOS) UI fixes (#2064);N;
+c717fcab;2026-09-24;general: More `MEMPTR` operators should be const (#2072);O;
+c78e7766;2026-10-04;Common: Check whether PEXT is fast on the current CPU;O;
+aa20e2f8;2026-10-10;debugging: Fix the `MEMPTR` pretty printer and add a `CafeString` pretty printer (#2089);O;
+b0446411;2026-10-15;GraphicPack: Allocate the full code cave of a patch group;A;
+babd6906;2026-10-15;GraphicPack: Resolve patch groups in linear time;A;
+29f2f1fa;2026-10-22;deps: Remove the unused Boost.Asio Bluetooth header;N;
+e7107612;2026-10-29;discord-rpc: Show game name as activity status (#2107);N;
+43d8640a;2026-11-01;CI: Ship windows builds with debug symbols;N;
+2065d6ae;2026-11-01;windows: Exclude crash handler from stack trace;N;
+511a4dfd;2026-11-04;docs: Remove Matrix;N;
+c43303e9;2026-09-20;CI: Bump macOS runner version from 14 to 15 (#2065);N;
+8e4eb1e5;2026-11-04;ih264d: Cap display reordering to 5 frames;O;
+5f7f0a80;2026-09-02;macOS: Never hide menu bar (#1989);N;
+686164a4;2026-09-10;GameList: Fix ordering;N;
+d3d16f7a;2026-09-23;UI: Clean up (#2069);N;
+d46466cd;2026-10-25;UI: Fix incorrect path encoding in some error messages;N;
+c78fafa4;2026-10-25;ui: Fix issue where ChecksumTool would ignore missing files;N;
+67955f47;2026-11-01;ui: Move image handler initialization;N;
