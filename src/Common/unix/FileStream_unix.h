@@ -54,5 +54,6 @@ class FileStream
 	bool m_isValid{};
 	std::fstream m_fileStream;
 	bool m_prevOperationWasWrite{false};
+	fs::path m_path; // needed by SetEndOfFile()
 
 };
