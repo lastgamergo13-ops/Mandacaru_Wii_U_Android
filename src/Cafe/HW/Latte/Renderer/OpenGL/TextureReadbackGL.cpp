@@ -232,3 +232,14 @@ void LatteTextureReadbackInfoGL::ReleaseData()
 	}
 	glUnmapBuffer(GL_PIXEL_PACK_BUFFER);
 }
+
+// O Cemu chama ForceFinish() quando uma dependencia (por exemplo a CPU lendo a memoria do jogo) precisa do resultado agora:
+// espera a fence da transferencia. O laco do chamador repete ate IsFinished() devolver true, entao esperar em pedacos de 1 s
+// e suficiente. GL_SYNC_FLUSH_COMMANDS_BIT garante que a fence chegou na GPU antes de esperar. Falha da espera
+// (status invalido, contexto perdido) e tratada por IsFinished(), que ja considera a transferencia concluida nesses casos.
+void LatteTextureReadbackInfoGL::ForceFinish()
+{
+	if (!imageCopyFinSync)
+		return;
+	glClientWaitSync(imageCopyFinSync, GL_SYNC_FLUSH_COMMANDS_BIT, 1000000000ull);
+}
