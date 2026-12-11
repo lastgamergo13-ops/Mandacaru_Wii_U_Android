@@ -1973,6 +1973,16 @@ bool PPCRecompiler_decodePPCInstruction(ppcImlGenContext_t* ppcImlGenContext)
 				break;
 			}
 			break;
+		case 6: // PSQ_LX (XO 6) and PSQ_LUX (XO 38)
+			if (PPCRecompilerImlGen_PSQ_LX(ppcImlGenContext, opcode, PPC_getBits(opcode, 25, 1) != 0) == false)
+				unsupportedInstructionFound = true;
+			ppcImlGenContext->hasFPUInstruction = true;
+			break;
+		case 7: // PSQ_STX (XO 7) and PSQ_STUX (XO 39)
+			if (PPCRecompilerImlGen_PSQ_STX(ppcImlGenContext, opcode, PPC_getBits(opcode, 25, 1) != 0) == false)
+				unsupportedInstructionFound = true;
+			ppcImlGenContext->hasFPUInstruction = true;
+			break;
 		case 10:
 			if (PPCRecompilerImlGen_PS_SUM0(ppcImlGenContext, opcode) == false)
 				unsupportedInstructionFound = true;
