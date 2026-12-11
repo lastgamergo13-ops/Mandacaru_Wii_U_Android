@@ -345,9 +345,17 @@ void LatteCP_itSetRegistersGeneric_handleSpecialRanges(uint32 registerStartIndex
 template<uint32 TRegisterBase>
 LatteCMDPtr LatteCP_itSetRegistersGeneric(LatteCMDPtr cmd, uint32 nWords)
 {
+	if (nWords == 0) [[unlikely]]
+		return cmd;
 	nWords--; // subtract the register offset field
 	uint32 registerOffset = LatteReadCMD();
 	uint32 registerIndex = TRegisterBase + registerOffset;
+	// the check in release builds too: The Amazing Spider-Man sends a write outside the register file at boot (SIGSEGV)
+	if (registerOffset >= LATTE_MAX_REGISTER || registerIndex >= LATTE_MAX_REGISTER || nWords > LATTE_MAX_REGISTER - registerIndex) [[unlikely]]
+	{
+		cemuLog_logOnce(LogType::Force, "LatteCP: ignoring out-of-range register write (base {:04x}, offset {:08x}, count {})", TRegisterBase, registerOffset, nWords);
+		return cmd + nWords;
+	}
 	uint32 registerStartIndex = registerIndex;
 	uint32 registerEndIndex = registerStartIndex + nWords;
 #ifdef CEMU_DEBUG_ASSERT
@@ -396,9 +404,16 @@ LatteCMDPtr LatteCP_itSetRegistersGeneric(LatteCMDPtr cmd, uint32 nWords)
 template<uint32 TRegisterBase, typename TRegRangeCallback>
 bool LatteCP_itSetRegistersGeneric2(LatteCMDPtr cmd, uint32 nWords, TRegRangeCallback cbRegRange)
 {
+	if (nWords == 0) [[unlikely]]
+		return false;
 	nWords--;
 	const uint32 registerOffset = LatteReadCMD();
 	const uint32 registerIndex = TRegisterBase + registerOffset;
+	if (registerOffset >= LATTE_MAX_REGISTER || registerIndex >= LATTE_MAX_REGISTER || nWords > LATTE_MAX_REGISTER - registerIndex) [[unlikely]]
+	{
+		cemuLog_logOnce(LogType::Force, "LatteCP: ignoring out-of-range register write2 (base {:04x}, offset {:08x}, count {})", TRegisterBase, registerOffset, nWords);
+		return false;
+	}
 	const uint32 registerStartIndex = registerIndex;
 	const uint32 registerEndIndex = registerStartIndex + nWords - 1;
 	cemu_assert_debug((registerIndex + nWords) <= LATTE_MAX_REGISTER);

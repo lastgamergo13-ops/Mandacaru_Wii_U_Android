@@ -35,7 +35,7 @@ namespace coreinit
 	void __ghs_flock_create(ghs_flock* flock);
 	ghs_flock* __ghs_flock_ptr(iobbuf* iob);
 
-	std::recursive_mutex g_ghsLock;
+	CafeStaticVar<coreinit::OSMutex> g_ghsLockMutex{coreinit::g_coreinitStaticData};
 	std::recursive_mutex g_ghsLockFlock;
 
 	CafeStaticVar<coreinit::OSMutex, GHS_FOPEN_MAX> _flockMutexArray{coreinit::g_coreinitStaticData};
@@ -51,6 +51,7 @@ namespace coreinit
 		g_ghs_data->ghs_environ = nullptr;
 		g_ghs_data->__gh_FOPEN_MAX = GHS_FOPEN_MAX;
 		g_ghs_data->ghs_Errno = 0;
+		OSInitMutex(g_ghsLockMutex.GetPtr());
 
 		for (sint32 i = 0; i < GHS_FOPEN_MAX; i++)
 			_flockMutexMask[i] = false;
@@ -128,15 +129,12 @@ namespace coreinit
 
 	void __ghsLock()
 	{
-		while (!g_ghsLock.try_lock())
-		{
-			PPCCore_switchToScheduler();
-		}
+		OSLockMutex(g_ghsLockMutex.GetPtr());
 	}
 
 	void __ghsUnlock()
 	{
-		g_ghsLock.unlock();
+		OSUnlockMutex(g_ghsLockMutex.GetPtr());
 	}
 
 	void* __get_eh_init_block()

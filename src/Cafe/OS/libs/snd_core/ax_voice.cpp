@@ -577,8 +577,14 @@ namespace snd_core
 		}
 		else if (device == AX_DEV_RMT)
 		{
-			assert_dbg();
+			// Bayonetta 2 sets the mix of the Wii Remote speaker; the old assert_dbg() stopped the game after ~42 s
 			channelCount = AX_RMT_CHANNEL_COUNT;
+			voiceMix = internal->deviceMixRMT + deviceIndex * (AX_BUS_COUNT * AX_RMT_CHANNEL_COUNT);
+			deviceMixMask = (uint16*)internal->deviceMixMaskRMT + deviceIndex * AX_BUS_COUNT;
+		}
+		else
+		{
+			return -1;
 		}
 		sint16 updatedMixMask[AX_BUS_COUNT];
 		for (sint32 i = 0; i < AX_BUS_COUNT; i++)
