@@ -3,6 +3,7 @@
 #include "Cafe/OS/common/OSCommon.h"
 #include "Cafe/Filesystem/fsc.h"
 #include "Cafe/OS/RPL/rpl.h"
+#include "Cafe/CafeSystem.h"
 #include "Cafe/OS/RPL/rpl_structs.h"
 #include "Cafe/OS/RPL/rpl_symbol_storage.h"
 #include <mutex>
@@ -1870,6 +1871,8 @@ void RPLLoader_FixModuleTLSIndex(RPLModule* rplLoaderContext)
 	rplLoaderContext->fileInfo.tlsModuleIndex = tlsModuleIndex;
 }
 
+static void RPLLoader_ApplyTitleFixes(RPLModule* module);
+
 void RPLLoader_Link()
 {
 	// calculate TLS index
@@ -1894,8 +1897,276 @@ void RPLLoader_Link()
 		RPLLoader_LinkSingleModule(module, true);
 		RPLLoader_LoadDebugSymbols(module);
 		module->isLinked = true; // mark as linked
+		RPLLoader_ApplyTitleFixes(module);
 		GraphicPack2::NotifyModuleLoaded(module);
 		g_debuggerDispatcher.NotifyModuleLoaded(module);
+	}
+}
+
+// Fixes for races inside a game's own code that the console's timing never hits but an emulator can.
+// Each one looks for the exact instruction sequence first, so another version or region of the game is left alone.
+struct RPLTitleFix
+{
+	const char* description;
+	std::vector<uint64> titleIds;
+	std::vector<uint32> pattern; // kAnyBranchAbs matches any "bla"
+	size_t patchAt;              // index in pattern of the first replaced word
+	std::vector<uint32> replacement;
+};
+
+static constexpr uint32 kAnyBranchAbs = 0x48000003;
+static constexpr uint32 kAnyBranchRel = 0x48000001; // matches any "bl"
+static constexpr uint32 kAnyCall = 0x48000005;      // matches any "bl" or "bla" (Fast & Furious: Showdown keeps "bl" to its import stubs)
+
+static const std::vector<RPLTitleFix>& RPLLoader_TitleFixes()
+{
+	static const std::vector<RPLTitleFix> s_fixes = {
+		// Ninja Gaiden 3: Razor's Edge, event flags "set": after OR-ing the new bits it walks the waiters and signals or
+		// resets each one's OSEvent, re-reading the flags without a lock. The waiter woken first can clear the flags and
+		// set the other thread's bit between that read and the reset, so the reset wipes out a signal that was just
+		// given: both threads then wait forever (the game froze with a black screen after a few minutes on Android).
+		// Setting bits never makes a waiter's condition false, and "clear" resets the events itself, so the reset there
+		// is dropped.
+		{
+			"Ninja Gaiden 3: event flag reset race",
+			{0x0005000010110A00ull, 0x0005000010110B00ull, 0x0005000010110900ull, 0x0005000010139B00ull},
+			{
+				0x7FC3F378, kAnyBranchAbs, // mr r3,r30; bla OSSignalEvent
+				0x80DE0030, 0x2C060000, 0x41820024, 0x811F0010, 0x813F0014, 0x91060000, 0x91260004, 0x3BBD0040, 0x48000010,
+				0x7FC3F378, kAnyBranchAbs, // mr r3,r30; bla OSResetEvent <- nop
+			},
+			12, {0x60000000},
+		},
+		// Monster Hunter 3 Ultimate, streaming loader "is the file ready": returns state == 2 (open). Asking the loader
+		// thread to open the next file only stores the command and signals it; the state stays 2 until that thread
+		// wakes and closes the old file. The main thread asks right after the request, sees the stale "ready" and reads
+		// the file while it is being closed and reopened: it then looks up FS channel 2 (= none) and walks memory, or
+		// reads a NULL member (crash 245 s into a new game when the opening movie ends; on the console the loader thread
+		// wakes before the question comes). Ready now also needs no command pending (+7220 == 0):
+		//   lwz r3,88(r3); cmpwi r3,0; beqlr; lwz r0,7216(r3); lwz r12,7220(r3); xori r0,r0,2; or r0,r0,r12;
+		//   cntlzw r0,r0; srwi r3,r0,5; blr
+		{
+			"Monster Hunter 3 Ultimate: file reported ready while a reopen is pending",
+			{0x0005000010118300ull, 0x0005000010117200ull, 0x0005000010104D00ull}, // USA, EUR, JPN (3G HD)
+			{
+				0x80630058, 0x2C030000, 0x4082000C, 0x5463063E, 0x4E800020, // lwz r3,88(r3); if NULL return 0
+				0x80031C30, 0x68000002, 0x7C000034, 0x5403D97E, 0x4E800020, // return state(+7216) == 2
+			},
+			0,
+			{
+				0x80630058, 0x2C030000, 0x4D820020, 0x80031C30, 0x81831C34,
+				0x68000002, 0x7C006378, 0x7C000034, 0x5403D97E, 0x4E800020,
+			},
+		},
+		// New Super Mario Bros. U / New Super Luigi U, queue of Mii head renders (+6800 of the owner): each entry points to
+		// the Mii model at +40, which another thread fills in. On a slow CPU (Mi A3, Snapdragon 665) the queue is walked
+		// before that, the NULL model is passed on and the game crashes 57 s into the boot. The community pack "Title
+		// Screen Crash Fix" skips the whole queue; here only an entry without a model is skipped, and it is still
+		// removed from the queue. The loop's "count != 0" re-check (already guaranteed by the loop condition) makes room:
+		//   lwz r8,8(r26); lwz r27,0(r8); lwz r28,40(r27); cmpwi r28,0; beq <remove entry>
+		{
+			"New Super Mario Bros. U: Mii render queue entry without a model",
+			{0x0005000010101D00ull, 0x0005000010101E00ull, 0x0005000010101C00ull, 0x000500001014B700ull, 0x000500001014B800ull,
+			 0x0005000010142300ull, 0x0005000010142400ull, 0x0005000010142200ull},
+			{
+				0x7C791B78, 0x80191A90, 0x2C000000, 0x3B591A90, 0x418200E8, // mr r25,r3; lwz r0,6800(r25); cmpwi; addi r26; beq end
+				0x3BE10010, 0x3BA10008,
+				0x2C000000, 0x3B600000, 0x4182000C, 0x811A0008, 0x83680000, // loop: cmpwi r0,0; li r27,0; beq; lwz r8; lwz r27
+				0xC05B0008, 0x7FE3FB78, 0xC03B0004, 0xC07B000C, 0x839B0028, kAnyBranchRel, // ...; lwz r28,40(r27); bl
+				0x389B0020, 0x38610010, 0x3BDB001C, kAnyBranchRel, 0x38610010, 0x7FC4F378, kAnyBranchRel,
+				0x38610010, 0x389B0024, kAnyBranchRel, 0x38610010, 0x38BB0010, 0x7C641B78, kAnyBranchRel,
+				0x38810010, 0x7F83E378, kAnyBranchRel, 0x83DC0020, 0x7FC3F378, kAnyBranchRel, 0x813C0018, 0x80090000,
+				0x7F23CB78, 0x93C1000C, 0x38A10008, 0x901D0000, 0x809B0000, 0x38C00002, kAnyBranchRel,
+				0x801A0000, // remove entry: lwz r0,0(r26)  (36 words after the beq)
+			},
+			7,
+			{0x811A0008, 0x83680000, 0x839B0028, 0x2C1C0000, 0x41820090},
+		},
+		// Hot Wheels World's Best Driver, wuGraphicsCore::syncOnCommand: the main thread signals command event [i] for the
+		// render thread, then reads the buffer index i again to wait on done event [i]. The render thread runs the
+		// command, signals done [i] and flips i; when it does that before the second read (the main thread's host core
+		// was preempted), the main thread waits on the other done event, which nothing signals: frozen picture on a load
+		// (RP5, 1 run in 3). The index is now kept in r28 (saved by the function, set back to 0 before its later use):
+		//   lwz r10,6464(r30); mulli r28,r10,36; addi r12,r30,6548; add r3,r12,r28; bl OSSignalEvent; ...
+		//   mr r11,r28; li r28,0; add r3,r29,r11; bl OSWaitEvent
+		// Two entries because a call ("bla" once the imports are linked) sits between the replaced words; the second only
+		// matches after the first applied.
+		{
+			"Hot Wheels World's Best Driver: render command index read twice (1/2)",
+			{0x0005000010143300ull},
+			{
+				0x815E1940, 0x1C0A0024, 0x399E1994, 0x7C6C0214, kAnyBranchAbs, 0x387E19DC, kAnyBranchAbs,
+				0x819E1940, 0x1D6C0024, 0x7C7D5A14, kAnyBranchAbs,
+			},
+			1,
+			{0x1F8A0024, 0x399E1994, 0x7C6CE214},
+		},
+		{
+			"Hot Wheels World's Best Driver: render command index read twice (2/2)",
+			{0x0005000010143300ull},
+			{
+				0x815E1940, 0x1F8A0024, 0x399E1994, 0x7C6CE214, kAnyBranchAbs, 0x387E19DC, kAnyBranchAbs,
+				0x819E1940, 0x1D6C0024, 0x7C7D5A14, kAnyBranchAbs,
+			},
+			7,
+			{0x7F8BE378, 0x3B800000},
+		},
+		// Hot Wheels World's Best Driver, wuGraphicsCore::tick (render thread), after running a display buffer: it signals
+		// done event [i] and only then flips the buffer index i. syncOnCommand waits for both done events and then reads
+		// i; when it gets in between the signal and the flip (the render thread's host core preempted right after the
+		// call), it posts its command on event [i] while the render thread goes on to wait on the other one: both wait
+		// forever (frozen picture on a load, RP5 1 run in 8 even with the fix above). Both flip sites now store the new
+		// index first. There is no room for that before the call, so the code jumps over it and back (r0 / r6 hold the
+		// old index across the jump):
+		//   lwz r0,6464(r31); xori r5,r0,1; stw r5,6464(r31); b 1f; 2: bla OSSignalEvent; b 3f
+		//   1: mulli r5,r0,36; addi r11,r31,6476; add r3,r11,r5; b 2b; 3: (epilogue)
+		{
+			"Hot Wheels World's Best Driver: buffer index flipped after the done signal (1/4)",
+			{0x0005000010143300ull},
+			{
+				0x801F1940, 0x1CA00024, 0x397F194C, 0x7C6B2A14, kAnyBranchAbs, 0x80FF1940, 0x38A70001, 0x28050002,
+				0x40800038, 0x90BF1940, 0xBAA10254,
+			},
+			1,
+			{0x68050001, 0x90BF1940, 0x4800000C},
+		},
+		{
+			"Hot Wheels World's Best Driver: buffer index flipped after the done signal (2/4)",
+			{0x0005000010143300ull},
+			{
+				0x801F1940, 0x68050001, 0x90BF1940, 0x4800000C, kAnyBranchAbs, 0x80FF1940, 0x38A70001, 0x28050002,
+				0x40800038, 0x90BF1940, 0xBAA10254,
+			},
+			5,
+			{0x48000014, 0x1CA00024, 0x397F194C, 0x7C6B2A14, 0x4BFFFFEC},
+		},
+		// the second site, with the old index in r6:
+		//   xori r5,r6,1; stw r5,6464(r31); b 1f; 2: bla OSSignalEvent; b 3f
+		//   1: mulli r0,r6,36; addi r12,r31,6476; add r3,r12,r0; b 2b; 3: lwz r6,6996(r31); nop; ...
+		{
+			"Hot Wheels World's Best Driver: buffer index flipped after the done signal (3/4)",
+			{0x0005000010143300ull},
+			{
+				0x1C060024, 0x399F194C, 0x7C6C0214, kAnyBranchAbs, 0x80BF1940, 0x38A50001, 0x28050002, 0x80DF1B54,
+				0x41800008, 0x7FC5F378, 0x90BF1940, 0x38C60001, 0x90DF1B54, 0xBAA10254,
+			},
+			0,
+			{0x68C50001, 0x90BF1940, 0x4800000C},
+		},
+		{
+			"Hot Wheels World's Best Driver: buffer index flipped after the done signal (4/4)",
+			{0x0005000010143300ull},
+			{
+				0x68C50001, 0x90BF1940, 0x4800000C, kAnyBranchAbs, 0x80BF1940, 0x38A50001, 0x28050002, 0x80DF1B54,
+				0x41800008, 0x7FC5F378, 0x90BF1940, 0x38C60001, 0x90DF1B54, 0xBAA10254,
+			},
+			4,
+			{0x48000014, 0x1C060024, 0x399F194C, 0x7C6C0214, 0x4BFFFFEC, 0x80DF1B54, 0x60000000},
+		},
+		// Fast & Furious: Showdown (same engine, Firebrand): froze on the load after the opening cutscene (RP5 T19 2 runs in
+		// 20, POCO Mali 1 in 20), main thread in syncOnCommand and render thread in tick, each waiting on the other's event.
+		// syncOnCommand is the Hot Wheels one word for word, with "bl" to the import stubs instead of "bla"
+		{
+			"Fast & Furious: Showdown: render command index read twice (1/2)",
+			{0x0005000010111600ull},
+			{
+				0x815E1940, 0x1C0A0024, 0x399E1994, 0x7C6C0214, kAnyCall, 0x387E19DC, kAnyCall,
+				0x819E1940, 0x1D6C0024, 0x7C7D5A14, kAnyCall,
+			},
+			1,
+			{0x1F8A0024, 0x399E1994, 0x7C6CE214},
+		},
+		{
+			"Fast & Furious: Showdown: render command index read twice (2/2)",
+			{0x0005000010111600ull},
+			{
+				0x815E1940, 0x1F8A0024, 0x399E1994, 0x7C6CE214, kAnyCall, 0x387E19DC, kAnyCall,
+				0x819E1940, 0x1D6C0024, 0x7C7D5A14, kAnyCall,
+			},
+			7,
+			{0x7F8BE378, 0x3B800000},
+		},
+		// Fast & Furious: Showdown, wuGraphicsCore::tick: the same two flip sites as Hot Wheels above, compiled with other
+		// registers (old index in r5 at the first site, r11 at the second; smaller stack frame):
+		//   lwz r5,6464(r31); xori r4,r5,1; stw r4,6464(r31); b 1f; 2: bla OSSignalEvent; b 3f
+		//   1: mulli r4,r5,36; addi r12,r31,6476; add r3,r12,r4; b 2b; 3: lmw r21,404(r1)
+		{
+			"Fast & Furious: Showdown: buffer index flipped after the done signal (1/4)",
+			{0x0005000010111600ull},
+			{
+				0x80BF1940, 0x1C850024, 0x399F194C, 0x7C6C2214, kAnyCall, 0x80DF1940, 0x38A60001, 0x28050002,
+				0x40800038, 0x90BF1940, 0xBAA10194,
+			},
+			1,
+			{0x68A40001, 0x909F1940, 0x4800000C},
+		},
+		{
+			"Fast & Furious: Showdown: buffer index flipped after the done signal (2/4)",
+			{0x0005000010111600ull},
+			{
+				0x80BF1940, 0x68A40001, 0x909F1940, 0x4800000C, kAnyCall, 0x80DF1940, 0x38A60001, 0x28050002,
+				0x40800038, 0x90BF1940, 0xBAA10194,
+			},
+			5,
+			{0x48000014, 0x1C850024, 0x399F194C, 0x7C6C2214, 0x4BFFFFEC},
+		},
+		//   xori r5,r11,1; stw r5,6464(r31); b 1f; 2: bla OSSignalEvent; b 3f
+		//   1: mulli r9,r11,36; addi r8,r31,6476; add r3,r8,r9; b 2b; 3: lwz r11,6996(r31); nop; ...
+		{
+			"Fast & Furious: Showdown: buffer index flipped after the done signal (3/4)",
+			{0x0005000010111600ull},
+			{
+				0x1D2B0024, 0x391F194C, 0x7C684A14, kAnyCall, 0x815F1940, 0x38AA0001, 0x28050002, 0x817F1B54,
+				0x41800008, 0x7FC5F378, 0x90BF1940, 0x396B0001, 0x917F1B54, 0xBAA10194,
+			},
+			0,
+			{0x69650001, 0x90BF1940, 0x4800000C},
+		},
+		{
+			"Fast & Furious: Showdown: buffer index flipped after the done signal (4/4)",
+			{0x0005000010111600ull},
+			{
+				0x69650001, 0x90BF1940, 0x4800000C, kAnyCall, 0x815F1940, 0x38AA0001, 0x28050002, 0x817F1B54,
+				0x41800008, 0x7FC5F378, 0x90BF1940, 0x396B0001, 0x917F1B54, 0xBAA10194,
+			},
+			4,
+			{0x48000014, 0x1D2B0024, 0x391F194C, 0x7C684A14, 0x4BFFFFEC, 0x817F1B54, 0x60000000},
+		},
+	};
+	return s_fixes;
+}
+
+static void RPLLoader_ApplyTitleFixes(RPLModule* module)
+{
+	const uint64 titleId = CafeSystem::GetForegroundTitleId();
+	uint32be* text = (uint32be*)module->regionMappingBase_text.GetPtr();
+	const size_t words = module->regionSize_text / 4;
+	for (const RPLTitleFix& fix : RPLLoader_TitleFixes())
+	{
+		if (std::find(fix.titleIds.begin(), fix.titleIds.end(), titleId) == fix.titleIds.end())
+			continue;
+		const size_t count = fix.pattern.size();
+		for (size_t i = 0; i + count <= words; i++)
+		{
+			bool match = true;
+			for (size_t k = 0; k < count && match; k++)
+			{
+				const uint32 w = text[i + k];
+				if (fix.pattern[k] == kAnyCall)
+					match = (w & 0xFC000001) == 0x48000001;
+				else if (fix.pattern[k] == kAnyBranchAbs || fix.pattern[k] == kAnyBranchRel)
+					match = (w & 0xFC000003) == fix.pattern[k];
+				else
+					match = w == fix.pattern[k];
+			}
+			if (!match)
+				continue;
+			for (size_t k = 0; k < fix.replacement.size(); k++)
+				text[i + fix.patchAt + k] = fix.replacement[k];
+			const MPTR addr = module->regionMappingBase_text.GetMPTR() + (uint32)(i + fix.patchAt) * 4;
+			cemuLog_log(LogType::Force, "Title fix applied at 0x{:08x}: {}", addr, fix.description);
+			break;
+		}
 	}
 }
 
