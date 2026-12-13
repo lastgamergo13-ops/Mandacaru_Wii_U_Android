@@ -199,6 +199,11 @@ uint32 LatteCP_readU32Deprc()
 		// still no command data available, do some other tasks
 		LatteTiming_HandleTimedVsync();
 		LatteAsyncCommands_checkAndExecute();
+		// occlusion query results reach the guest as soon as the GPU is done with them, not only on the next (virtual) vsync.
+		// A title that waits on GX2QueryGetOcclusionResult after each query otherwise loses up to a vsync per query: Splinter Cell
+		// Blacklist runs 3 per frame and was locked at 20 fps
+		if (LatteQuery_HasPendingGX2Queries())
+			LatteQuery_UpdateFinishedQueries();
 #if defined(__ANDROID__)
 		// V11.28: a thread da GPU ficava em loop apertado (pause+yield) ate chegar o proximo comando, mantendo ~100% de um
 		// nucleo mesmo ociosa. No celular isso vira calor, throttling e perda de desempenho em sessoes longas.
@@ -482,6 +487,85 @@ LatteCMDPtr LatteCP_itNumInstances(LatteCMDPtr cmd, uint32 nWords)
 	return cmd;
 }
 
+// the last WAIT_REG_MEM on memory, while no packet after it has run yet
+static struct
+{
+	bool pending{false};
+	uint32 physAddr, value, mask, compareOp;
+}s_cpLastWait;
+
+static bool LatteCP_waitConditionMet(uint32 compareOp, uint32 fenceMemValue, uint32 fenceValue)
+{
+	const uint32 GPU7_WAIT_MEM_OP_ALWAYS = 0;
+	const uint32 GPU7_WAIT_MEM_OP_LESS = 1;
+	const uint32 GPU7_WAIT_MEM_OP_LEQUAL = 2;
+	const uint32 GPU7_WAIT_MEM_OP_EQUAL = 3;
+	const uint32 GPU7_WAIT_MEM_OP_NOTEQUAL = 4;
+	const uint32 GPU7_WAIT_MEM_OP_GEQUAL = 5;
+	const uint32 GPU7_WAIT_MEM_OP_GREATER = 6;
+	const uint32 GPU7_WAIT_MEM_OP_NEVER = 7;
+	if (compareOp == GPU7_WAIT_MEM_OP_LESS)
+		return fenceMemValue < fenceValue;
+	else if (compareOp == GPU7_WAIT_MEM_OP_LEQUAL)
+		return fenceMemValue <= fenceValue;
+	else if (compareOp == GPU7_WAIT_MEM_OP_EQUAL)
+		return fenceMemValue == fenceValue;
+	else if (compareOp == GPU7_WAIT_MEM_OP_NOTEQUAL)
+		return fenceMemValue != fenceValue;
+	else if (compareOp == GPU7_WAIT_MEM_OP_GEQUAL)
+		return fenceMemValue >= fenceValue;
+	else if (compareOp == GPU7_WAIT_MEM_OP_GREATER)
+		return fenceMemValue > fenceValue;
+	else if (compareOp == GPU7_WAIT_MEM_OP_ALWAYS)
+		return true;
+	else if (compareOp == GPU7_WAIT_MEM_OP_NEVER)
+	{
+		cemuLog_logOnce(LogType::Force, "Latte: WAIT_MEM_OP_NEVER encountered");
+		return true;
+	}
+	assert_dbg();
+	return true;
+}
+
+static void LatteCP_waitForMemory(uint32 physAddr, uint32 fenceValue, uint32 fenceMask, uint32 compareOp)
+{
+	uint32* fencePtr = (uint32*)memory_getPointerFromPhysicalOffset(physAddr);
+	if (LatteCP_waitConditionMet(compareOp, _swapEndianU32(*(volatile uint32*)fencePtr) & fenceMask, fenceValue))
+		return;
+	performanceMonitor.gpuTime_fenceTime.beginMeasuring();
+	g_renderer->NotifyLatteCommandProcessorIdle();
+	while (!LatteCP_waitConditionMet(compareOp, _swapEndianU32(*(volatile uint32*)fencePtr) & fenceMask, fenceValue))
+	{
+		// check if any GPU events happened
+		LatteTiming_HandleTimedVsync();
+		LatteAsyncCommands_checkAndExecute();
+	}
+	std::atomic_thread_fence(std::memory_order_acquire); // what the CPU wrote before the fence value is visible
+	performanceMonitor.gpuTime_fenceTime.endMeasuring();
+}
+
+// Called before each packet that has an effect (entering an indirect buffer has none; a memory write calls it right before
+// the store). A wait that passed counts as passed only once the next effect happens: on hardware the CP moves on within
+// nanoseconds, here it may idle (renderer flush, sleep) or be preempted right after the wait, for example when the wait
+// ends an indirect buffer and the ring is empty. Titles infer from timestamps around a wait that the GPU is stopped at
+// it: Watch Dogs streamout jobs clear the flag, see "timestamp before the wait written, the one after not" for 10 us and
+// then fill the slot behind the wait. If the CP had passed the wait already, it ran the slot while it was being filled
+// and the job's display list was lost (the job thread waited forever, a freeze after ~1000 s). Checking the wait again here
+// is the same as the CP reaching the wait later, which is valid timing since nothing after it has run.
+// bookkeeping: the write is the driver's own (TCL retire marker after each submission, GX2 read pointer), not a sign of
+// progress the title uses, so the wait stays open and is checked again before the next effect
+// switch to turn the recheck off (back to the old behavior) if a title ever hangs the GPU thread on a wait
+static constexpr bool kCpRecheckLastWait = true;
+
+static inline void LatteCP_recheckLastWait(bool bookkeeping = false)
+{
+	if (!kCpRecheckLastWait || !s_cpLastWait.pending) [[likely]]
+		return;
+	LatteCP_waitForMemory(s_cpLastWait.physAddr, s_cpLastWait.value, s_cpLastWait.mask, s_cpLastWait.compareOp);
+	if (!bookkeeping)
+		s_cpLastWait.pending = false;
+}
+
 LatteCMDPtr LatteCP_itWaitRegMem(LatteCMDPtr cmd, uint32 nWords)
 {
 	cemu_assert_debug(nWords == 6);
@@ -498,80 +582,13 @@ LatteCMDPtr LatteCP_itWaitRegMem(LatteCMDPtr cmd, uint32 nWords)
 	uint32 fenceValue = word3;
 	uint32 fenceMask = word4;
 
-	uint32* fencePtr = (uint32*)memory_getPointerFromPhysicalOffset(physAddr);
-
-	const uint32 GPU7_WAIT_MEM_OP_ALWAYS = 0;
-	const uint32 GPU7_WAIT_MEM_OP_LESS = 1;
-	const uint32 GPU7_WAIT_MEM_OP_LEQUAL = 2;
-	const uint32 GPU7_WAIT_MEM_OP_EQUAL = 3;
-	const uint32 GPU7_WAIT_MEM_OP_NOTEQUAL = 4;
-	const uint32 GPU7_WAIT_MEM_OP_GEQUAL = 5;
-	const uint32 GPU7_WAIT_MEM_OP_GREATER = 6;
-	const uint32 GPU7_WAIT_MEM_OP_NEVER = 7;
-
 	LatteCP_signalEnterWait();
-
-	bool stalls = false;
 	if ((word0 & 0x10) != 0)
 	{
 		// wait for memory address
-		performanceMonitor.gpuTime_fenceTime.beginMeasuring();
-		while (true)
-		{
-			uint32 fenceMemValue = _swapEndianU32(*fencePtr);
-			fenceMemValue &= fenceMask;
-			if (compareOp == GPU7_WAIT_MEM_OP_LESS)
-			{
-				if (fenceMemValue < fenceValue)
-					break;
-			}
-			else if (compareOp == GPU7_WAIT_MEM_OP_LEQUAL)
-			{
-				if (fenceMemValue <= fenceValue)
-					break;
-			}
-			else if (compareOp == GPU7_WAIT_MEM_OP_EQUAL)
-			{
-				if (fenceMemValue == fenceValue)
-					break;
-			}
-			else if (compareOp == GPU7_WAIT_MEM_OP_NOTEQUAL)
-			{
-				if (fenceMemValue != fenceValue)
-					break;
-			}
-			else if (compareOp == GPU7_WAIT_MEM_OP_GEQUAL)
-			{
-				if (fenceMemValue >= fenceValue)
-					break;
-			}
-			else if (compareOp == GPU7_WAIT_MEM_OP_GREATER)
-			{
-				if (fenceMemValue > fenceValue)
-					break;
-			}
-			else if (compareOp == GPU7_WAIT_MEM_OP_ALWAYS)
-			{
-				break;
-			}
-			else if (compareOp == GPU7_WAIT_MEM_OP_NEVER)
-			{
-				cemuLog_logOnce(LogType::Force, "Latte: WAIT_MEM_OP_NEVER encountered");
-				break;
-			}
-			else
-				assert_dbg();
-			if (!stalls)
-			{
-				g_renderer->NotifyLatteCommandProcessorIdle();
-				stalls = true;
-			}
-
-			// check if any GPU events happened
-			LatteTiming_HandleTimedVsync();
-			LatteAsyncCommands_checkAndExecute();
-		}
-		performanceMonitor.gpuTime_fenceTime.endMeasuring();
+		LatteCP_waitForMemory(physAddr, fenceValue, fenceMask, compareOp);
+		s_cpLastWait.physAddr = physAddr; s_cpLastWait.value = fenceValue; s_cpLastWait.mask = fenceMask; s_cpLastWait.compareOp = compareOp;
+		s_cpLastWait.pending = true;
 	}
 	else
 	{
@@ -596,6 +613,7 @@ LatteCMDPtr LatteCP_itMemWrite(LatteCMDPtr cmd, uint32 nWords)
 		return cmd;
 	}
 	uint32be* memPtr = (uint32be*)memory_getPointerFromPhysicalOffset(valuePhysAddr);
+	LatteCP_recheckLastWait(valuePhysAddr == GX2::GX2Command_ReadPointerPhysAddress()); // right before the write, see LatteCP_recheckLastWait
 
 	if (word1 == 0x40000)
 	{
@@ -632,6 +650,7 @@ LatteCMDPtr LatteCP_itEventWriteEOP(LatteCMDPtr cmd, uint32 nWords)
 
 	cemu_assert_debug(word2 == 0x40000000 || word2 == 0x42000000);
 
+	LatteCP_recheckLastWait(true); // GX2 only emits this as the TCL retire marker
 	if (word0 == 0x504 && (word2&0x40000000)) // todo - figure out the flags
 	{
 		stdx::atomic_ref<uint64be> atomicRef(*(uint64be*)memory_getPointerFromPhysicalOffset(word1));
@@ -1098,6 +1117,8 @@ void LatteCP_processCommandBuffer_continuousDrawPass(DrawPassContext& drawPassCt
 				uint32 nWords = ((itHeader >> 16) & 0x3FFF) + 1;
 				LatteCMDPtr cmdData = cmd;
 				cmd += nWords;
+				if (itCode != IT_INDIRECT_BUFFER_PRIV && itCode != IT_MEM_WRITE && itCode != IT_EVENT_WRITE_EOP)
+					LatteCP_recheckLastWait();
 				switch (itCode)
 				{
 				case IT_SET_RESOURCE: // attribute buffers, uniform buffers or texture units
@@ -1250,6 +1271,8 @@ void LatteCP_processCommandBuffer(DrawPassContext& drawPassCtx)
 				uint32 nWords = ((itHeader >> 16) & 0x3FFF) + 1;
 				LatteCMDPtr cmdData = cmd;
 				cmd += nWords;
+				if (itCode != IT_INDIRECT_BUFFER_PRIV && itCode != IT_MEM_WRITE && itCode != IT_EVENT_WRITE_EOP)
+					LatteCP_recheckLastWait();
 				switch (itCode)
 				{
 				case IT_SET_CONTEXT_REG:
@@ -1515,6 +1538,7 @@ void LatteCP_ProcessRingbuffer()
 {
 	sint32 timerRecheck = 0; // estimates how much CP processing time has elapsed based on the executed commands, if the value exceeds CP_TIMER_RECHECK then _handleTimers() is called
 	uint32be tmpBuffer[128];
+	s_cpLastWait.pending = false; // a wait left over from a previous title must not be checked again
 	while (true)
 	{
 		uint32 itHeader = LatteCP_readU32Deprc();
@@ -1530,6 +1554,8 @@ void LatteCP_ProcessRingbuffer()
 				tmpBuffer[i] = word;
 			}
 			LatteCMDPtr cmd = (LatteCMDPtr)tmpBuffer;
+			if (itCode != IT_INDIRECT_BUFFER_PRIV && itCode != IT_MEM_WRITE && itCode != IT_EVENT_WRITE_EOP)
+				LatteCP_recheckLastWait();
 			switch (itCode)
 			{
 			case IT_SURFACE_SYNC:

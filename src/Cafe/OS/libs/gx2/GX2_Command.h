@@ -105,4 +105,5 @@ namespace GX2
 	void GX2Init_commandBufferPool(void* bufferBase, uint32 bufferSize);
 	void GX2Shutdown_commandBufferPool();
     void GX2CommandResetToDefaultState();
+	MPTR GX2Command_ReadPointerPhysAddress(); // where the GPU reports how far it read each command buffer
 }

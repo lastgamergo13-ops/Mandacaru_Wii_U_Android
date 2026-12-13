@@ -64,6 +64,11 @@ namespace GX2
 	GX2PerCoreCBState s_mainCoreLastCommandState;
 	bool s_cbBufferIsInternallyAllocated;
 
+	MPTR GX2Command_ReadPointerPhysAddress()
+	{
+		return memory_virtualToPhysical(MEMPTR<void>(&s_commandState->gpuCommandReadPtr).GetMPTR());
+	}
+
 	void GX2Command_StartNewCommandBuffer(uint32 numU32s);
 
 	// called from GX2Init. Allocates a 4MB memory chunk from which command buffers are suballocated from
