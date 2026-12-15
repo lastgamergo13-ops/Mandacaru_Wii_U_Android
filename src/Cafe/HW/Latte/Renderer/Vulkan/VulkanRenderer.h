@@ -283,6 +283,8 @@ public:
 
 	// resource destruction queue
 	void ReleaseDestructibleObject(VKRDestructibleObject* destructibleObject);
+	void texture_notifyViewDeleted(LatteTextureViewVk* view); // a texture view is being destroyed
+	void descriptorSet_notifyDeleted(VkDescriptorSetInfo* dsInfo); // a descriptor set is being destroyed
 	void ProcessDestructionQueue();
 
 	FSpinlock m_spinlockDestructionQueue;

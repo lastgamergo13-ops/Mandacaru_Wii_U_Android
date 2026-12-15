@@ -1634,6 +1634,9 @@ static uint32 LatteBufferCache_normalizeRequestSize(MPTR physAddress, uint32 siz
 
 BufferCacheNode* LatteBufferCache_reserveRange(MPTR physAddress, uint32 size)
 {
+	// an empty range would be added to the tree as a zero sized node, which breaks lookups and removal of its neighbours
+	if (size == 0) [[unlikely]]
+		size = 1;
 	size = LatteBufferCache_normalizeRequestSize(physAddress, size);
 	MPTR rangeStart = physAddress - (physAddress % CACHE_PAGE_SIZE);
 	MPTR rangeEnd = (physAddress + size + CACHE_PAGE_SIZE_M1) & ~CACHE_PAGE_SIZE_M1;

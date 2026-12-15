@@ -75,6 +75,8 @@ LatteTextureViewVk::LatteTextureViewVk(VkDevice device, LatteTextureVk* texture,
 
 LatteTextureViewVk::~LatteTextureViewVk()
 {
+	if (auto* vkr = VulkanRenderer::GetInstance())
+		vkr->texture_notifyViewDeleted(this);
 	while (!list_descriptorSets.empty())
 		delete list_descriptorSets[0];
 

@@ -3917,8 +3917,46 @@ bool VulkanRenderer::UpdateSwapchainProperties(bool mainWindow)
 	return true;
 }
 
+// a texture view is being destroyed: forget it in the bound state so a later draw cannot use it (the descriptor sets that
+// reference it are deleted with it, see LatteTextureViewVk::~LatteTextureViewVk)
+void VulkanRenderer::texture_notifyViewDeleted(LatteTextureViewVk* view)
+{
+	for (auto& bound : m_state.boundTexture)
+	{
+		if (bound == view)
+			bound = nullptr;
+	}
+}
+
+// a descriptor set is being destroyed (its texture view or pipeline went away): the active state must not keep pointing at it
+// (Batman: Arkham Origins closed with a use after free in the next draw)
+void VulkanRenderer::descriptorSet_notifyDeleted(VkDescriptorSetInfo* dsInfo)
+{
+	if (m_state.activeVertexDS == dsInfo)
+	{
+		m_state.activeVertexDS = nullptr;
+		m_state.descriptorSetsChanged = true;
+	}
+	if (m_state.activePixelDS == dsInfo)
+	{
+		m_state.activePixelDS = nullptr;
+		m_state.descriptorSetsChanged = true;
+	}
+	if (m_state.activeGeometryDS == dsInfo)
+	{
+		m_state.activeGeometryDS = nullptr;
+		m_state.descriptorSetsChanged = true;
+	}
+}
+
 void VulkanRenderer::SwapBuffer(bool mainWindow)
 {
+	// a swap with nothing copied to this screen since the last one: on the console the scan buffer keeps its last
+	// picture, so keep showing it instead of presenting a cleared image (LEGO Batman 2 swaps twice per frame and
+	// flickered black every other frame on all GPUs)
+	if (GetChainInfo(mainWindow).swapchainImageIndex == -1 && GetChainInfo(mainWindow).hasPresentedImage)
+		return;
+
 	if(!AcquireNextSwapchainImage(mainWindow))
 		return;
 
@@ -4042,6 +4080,8 @@ void VulkanRenderer::SwapBuffer(bool mainWindow)
 		m_frameGenIsFirstFrame = false;
 	}
 
+	if (chainInfo.hasDefinedSwapchainImage)
+		chainInfo.hasPresentedImage = true;
 	chainInfo.hasDefinedSwapchainImage = false;
 
 	chainInfo.swapchainImageIndex = -1;
@@ -4421,6 +4461,7 @@ VkDescriptorSetInfo::~VkDescriptorSetInfo()
 	performanceMonitor.vk.numDescriptorStorageBuffers.decrement(statsNumStorageBuffers);
 
 	auto renderer = VulkanRenderer::GetInstance();
+	renderer->descriptorSet_notifyDeleted(this);
 	renderer->ReleaseDestructibleObject(m_vkObjDescriptorSet);
 	m_vkObjDescriptorSet = nullptr;
 }
