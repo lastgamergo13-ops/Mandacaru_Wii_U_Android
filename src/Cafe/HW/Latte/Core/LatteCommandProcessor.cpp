@@ -1,4 +1,5 @@
 #include "Cafe/HW/Latte/ISA/RegDefines.h"
+#include "Common/Tuning.h"
 #include "Cafe/OS/libs/gx2/GX2.h" // for write gatherer and special state. Get rid of dependency
 #include "Cafe/OS/libs/gx2/GX2_Event.h" // for notification callbacks
 #include "Cafe/HW/Latte/Renderer/Renderer.h"
@@ -555,11 +556,16 @@ static void LatteCP_waitForMemory(uint32 physAddr, uint32 fenceValue, uint32 fen
 // bookkeeping: the write is the driver's own (TCL retire marker after each submission, GX2 read pointer), not a sign of
 // progress the title uses, so the wait stays open and is checked again before the next effect
 // switch to turn the recheck off (back to the old behavior) if a title ever hangs the GPU thread on a wait
-static constexpr bool kCpRecheckLastWait = true;
+// "cp_recheck_wait" in tuning.txt (1 = on, the default)
+static bool LatteCP_RecheckEnabled()
+{
+	static const bool s_enabled = Tuning::IsOn("cp_recheck_wait");
+	return s_enabled;
+}
 
 static inline void LatteCP_recheckLastWait(bool bookkeeping = false)
 {
-	if (!kCpRecheckLastWait || !s_cpLastWait.pending) [[likely]]
+	if (!s_cpLastWait.pending || !LatteCP_RecheckEnabled()) [[likely]]
 		return;
 	LatteCP_waitForMemory(s_cpLastWait.physAddr, s_cpLastWait.value, s_cpLastWait.mask, s_cpLastWait.compareOp);
 	if (!bookkeeping)

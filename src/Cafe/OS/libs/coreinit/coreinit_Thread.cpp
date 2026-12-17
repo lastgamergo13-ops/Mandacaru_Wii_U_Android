@@ -1,4 +1,5 @@
 #include <thread>
+#include "Common/Tuning.h"
 #include <chrono>
 #include "Cafe/OS/common/OSCommon.h"
 #include "Cafe/HW/Espresso/PPCCallback.h"
@@ -1640,7 +1641,12 @@ namespace coreinit
 	// owner (and down the chain when that owner waits for another mutex) until the owner unlocks it. Without it a low
 	// priority owner on a core kept busy by a middle priority thread never runs again (seen in Super Smash Bros. for
 	// Wii U: loading a stage froze). Ported from Fractal (commit 5568a685).
-	static constexpr bool kOSMutexPriorityInheritance = true;
+	// "mutex_inherit" in tuning.txt (1 = on, the default): turns the priority inheritance of OSMutex off without a new build
+	static bool OSMutexPriorityInheritanceEnabled()
+	{
+		static const bool s_enabled = Tuning::IsOn("mutex_inherit");
+		return s_enabled;
+	}
 
 	void __OSUpdateThreadEffectivePriority(OSThread_t* thread)
 	{
@@ -1651,7 +1657,7 @@ namespace coreinit
 			return;
 		}
 		sint32 priority = thread->basePriority;
-		if (kOSMutexPriorityInheritance)
+		if (OSMutexPriorityInheritanceEnabled())
 		{
 			// the most urgent thread waiting for a mutex this thread holds
 			uint32 guard = 0;
@@ -1665,7 +1671,7 @@ namespace coreinit
 	void __OSMutexLendPriority(OSMutex* mutex, OSThread_t* waiter)
 	{
 		cemu_assert_debug(__OSHasSchedulerLock());
-		if (!kOSMutexPriorityInheritance)
+		if (!OSMutexPriorityInheritanceEnabled())
 			return;
 		const sint32 priority = waiter->effectivePriority;
 		for (int depth = 0; mutex && depth < 16; depth++)

@@ -1,4 +1,5 @@
 #include "Cafe/HW/Espresso/EspressoISA.h"
+#include "Common/Tuning.h"
 #include "../Interpreter/PPCInterpreterInternal.h"
 #include "PPCRecompiler.h"
 #include "PPCRecompilerIml.h"
@@ -681,6 +682,19 @@ bool PPCRecompilerImlGen_FNEG(ppcImlGenContext_t* ppcImlGenContext, uint32 opcod
 	return true;
 }
 
+// "jit_psq_indexed" and "jit_fsel_ps1" in tuning.txt (1 = on, the default)
+static bool PPCRecompilerImlGen_PsqIndexedEnabled()
+{
+	static const bool s_enabled = Tuning::IsOn("jit_psq_indexed");
+	return s_enabled;
+}
+
+static bool PPCRecompilerImlGen_FselPs1Enabled()
+{
+	static const bool s_enabled = Tuning::IsOn("jit_fsel_ps1");
+	return s_enabled;
+}
+
 bool PPCRecompilerImlGen_FSEL(ppcImlGenContext_t* ppcImlGenContext, uint32 opcode)
 {
 	sint32 frD, frA, frB, frC;
@@ -698,7 +712,8 @@ bool PPCRecompilerImlGen_FSEL(ppcImlGenContext_t* ppcImlGenContext, uint32 opcod
 	DefinePS1(fprBps1, frB);
 	DefinePS1(fprCps1, frC);
 	DefinePS1(fprDps1, frD);
-	ppcImlGenContext->emitInst().make_fpr_r_r_r_r(IMLOperation::OP_FPR_SELECT, fprDps1, fprA, fprBps1, fprCps1);
+	if (PPCRecompilerImlGen_FselPs1Enabled())
+		ppcImlGenContext->emitInst().make_fpr_r_r_r_r(IMLOperation::OP_FPR_SELECT, fprDps1, fprA, fprBps1, fprCps1);
 	ppcImlGenContext->emitInst().make_fpr_r_r_r_r(IMLOperation::OP_FPR_SELECT, fprD, fprA, fprB, fprC);
 	return true;
 }
@@ -1064,6 +1079,8 @@ static bool PPCRecompilerImlGen_PSQStore(ppcImlGenContext_t* ppcImlGenContext, s
 // interpreter (Fractal measured a core near 100% in the Wwise sample converters of The Amazing Spider-Man 2)
 bool PPCRecompilerImlGen_PSQ_LX(ppcImlGenContext_t* ppcImlGenContext, uint32 opcode, bool withUpdate)
 {
+	if (!PPCRecompilerImlGen_PsqIndexedEnabled())
+		return false;
 #if defined(__ANDROID__)
 	// Mandacaru (TESTE, aba Logs e Diagnostico > "JIT: paired single quantizado no interpretador"): as formas indexadas seguem o mesmo interruptor
 	if (Diag::IsEnabled(Diag::Flag::JitNoPsq))
@@ -1089,6 +1106,8 @@ bool PPCRecompilerImlGen_PSQ_LX(ppcImlGenContext_t* ppcImlGenContext, uint32 opc
 
 bool PPCRecompilerImlGen_PSQ_STX(ppcImlGenContext_t* ppcImlGenContext, uint32 opcode, bool withUpdate)
 {
+	if (!PPCRecompilerImlGen_PsqIndexedEnabled())
+		return false;
 #if defined(__ANDROID__)
 	if (Diag::IsEnabled(Diag::Flag::JitNoPsq))
 		return false;
