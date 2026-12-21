@@ -1,4 +1,5 @@
 #include "Cafe/OS/common/OSCommon.h"
+#include "config/CemuConfig.h"
 #include "Cafe/OS/libs/coreinit/coreinit_GHS.h"
 #include "Cafe/OS/libs/coreinit/coreinit_MEM.h"
 #include "Cafe/OS/libs/coreinit/coreinit_Thread.h"
@@ -36,6 +37,7 @@ namespace coreinit
 	ghs_flock* __ghs_flock_ptr(iobbuf* iob);
 
 	CafeStaticVar<coreinit::OSMutex> g_ghsLockMutex{coreinit::g_coreinitStaticData};
+	std::recursive_mutex g_ghsLock; // alternativa do host (interruptor desligado): o comportamento anterior
 	std::recursive_mutex g_ghsLockFlock;
 
 	CafeStaticVar<coreinit::OSMutex, GHS_FOPEN_MAX> _flockMutexArray{coreinit::g_coreinitStaticData};
@@ -129,12 +131,23 @@ namespace coreinit
 
 	void __ghsLock()
 	{
-		OSLockMutex(g_ghsLockMutex.GetPtr());
+		if (GetConfig().mandacaru_fix_ghs_guest_mutex.GetValue())
+		{
+			OSLockMutex(g_ghsLockMutex.GetPtr());
+			return;
+		}
+		while (!g_ghsLock.try_lock())
+		{
+			PPCCore_switchToScheduler();
+		}
 	}
 
 	void __ghsUnlock()
 	{
-		OSUnlockMutex(g_ghsLockMutex.GetPtr());
+		if (GetConfig().mandacaru_fix_ghs_guest_mutex.GetValue())
+			OSUnlockMutex(g_ghsLockMutex.GetPtr());
+		else
+			g_ghsLock.unlock();
 	}
 
 	void* __get_eh_init_block()

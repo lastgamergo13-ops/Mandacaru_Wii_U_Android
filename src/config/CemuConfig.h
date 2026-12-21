@@ -534,6 +534,15 @@ struct CemuConfig
 	ConfigValue<sint32> mandacaru_jit_brake_mb{ 1100 };         // RAM livre (MB) abaixo da qual o freio liga (volta em +300 MB)
 	ConfigValue<bool> mandacaru_smart_quarantine{ true };       // quarentena de pipeline so quando o crash foi no driver (nao no emulador)
 	ConfigValue<bool> mandacaru_extra_diagnostics{ true };      // logs extras: [GP] TextureRedefine, [Readback], [Perf] pipelines, tamanho de shader lento
+	ConfigValue<bool> mandacaru_fix_mutex_inherit{ true }; // OSMutex: heranca de prioridade (Super Smash Bros. travava ao carregar fase)
+	ConfigValue<bool> mandacaru_fix_cp_recheck_wait{ true }; // Command processor reconfere a ultima espera de memoria antes do proximo pacote com efeito (Watch Dogs)
+	ConfigValue<bool> mandacaru_fix_jit_psq_indexed{ true }; // JIT: psq_lx/stx/lux/stux recompilados (desligado = interpretador)
+	ConfigValue<bool> mandacaru_fix_jit_fsel_ps1{ true }; // JIT: fsel copia o ps1 tambem (desligado = so o ps0, como antes)
+	ConfigValue<bool> mandacaru_fix_title_fixes{ true }; // Patches de codigo por jogo aplicados apos a vinculacao dos modulos (rpl)
+	ConfigValue<bool> mandacaru_fix_query_idle_poll{ true }; // Resultado das occlusion queries entregue tambem com a GPU ociosa
+	ConfigValue<bool> mandacaru_fix_swap_keep_image{ true }; // Vulkan: swap sem nada copiado mantem a imagem anterior (LEGO Batman 2)
+	ConfigValue<bool> mandacaru_fix_ghs_guest_mutex{ true }; // __ghsLock/__ghsUnlock com OSMutex do guest (desligado = mutex do host, como antes)
+	ConfigValue<bool> mandacaru_fix_drop_broken_update{ true }; // Inicia o titulo sem uma atualizacao conhecida por quebrar o jogo (ZombiU v32)
 
 	// graphics
 	ConfigValue<GraphicAPI> graphic_api{ kDefaultGraphicsAPI };

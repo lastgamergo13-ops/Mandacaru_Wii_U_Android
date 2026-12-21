@@ -1,4 +1,5 @@
 #include <zlib.h>
+#include "config/CemuConfig.h"
 
 #include "Cafe/OS/common/OSCommon.h"
 #include "Cafe/Filesystem/fsc.h"
@@ -2138,6 +2139,8 @@ static const std::vector<RPLTitleFix>& RPLLoader_TitleFixes()
 
 static void RPLLoader_ApplyTitleFixes(RPLModule* module)
 {
+	if (!GetConfig().mandacaru_fix_title_fixes.GetValue())
+		return;
 	const uint64 titleId = CafeSystem::GetForegroundTitleId();
 	uint32be* text = (uint32be*)module->regionMappingBase_text.GetPtr();
 	const size_t words = module->regionSize_text / 4;

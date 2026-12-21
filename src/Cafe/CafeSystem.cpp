@@ -1,4 +1,5 @@
 #include "Common/DiagnosticsFlags.h"
+#include "config/CemuConfig.h"
 #include <algorithm>
 #include "Cafe/OS/common/OSCommon.h"
 #include "WindowSystem.h"
@@ -804,7 +805,7 @@ namespace CafeSystem
 			// ZombiU (USA) v32: black TV and GamePad after launch, the game loop waits forever (also on Cemu for PC)
 			{0x000500001010DD00ull, 32, "ZombiU v32 never gets past the black screen after launch"},
 		};
-		if (TitleInfo& update = sGameInfo_ForegroundTitle.GetUpdate(); update.IsValid())
+		if (TitleInfo& update = sGameInfo_ForegroundTitle.GetUpdate(); update.IsValid() && GetConfig().mandacaru_fix_drop_broken_update.GetValue())
 		{
 			for (const BrokenUpdate& broken : s_brokenUpdates)
 			{

@@ -1,5 +1,5 @@
 #include <thread>
-#include "Common/Tuning.h"
+#include "config/CemuConfig.h"
 #include <chrono>
 #include "Cafe/OS/common/OSCommon.h"
 #include "Cafe/HW/Espresso/PPCCallback.h"
@@ -1641,11 +1641,10 @@ namespace coreinit
 	// owner (and down the chain when that owner waits for another mutex) until the owner unlocks it. Without it a low
 	// priority owner on a core kept busy by a middle priority thread never runs again (seen in Super Smash Bros. for
 	// Wii U: loading a stage froze). Ported from Fractal (commit 5568a685).
-	// "mutex_inherit" in tuning.txt (1 = on, the default): turns the priority inheritance of OSMutex off without a new build
+	// Experimental/Hackers > Correcoes Mandacaru
 	static bool OSMutexPriorityInheritanceEnabled()
 	{
-		static const bool s_enabled = Tuning::IsOn("mutex_inherit");
-		return s_enabled;
+		return GetConfig().mandacaru_fix_mutex_inherit.GetValue();
 	}
 
 	void __OSUpdateThreadEffectivePriority(OSThread_t* thread)

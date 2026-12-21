@@ -3954,7 +3954,7 @@ void VulkanRenderer::SwapBuffer(bool mainWindow)
 	// a swap with nothing copied to this screen since the last one: on the console the scan buffer keeps its last
 	// picture, so keep showing it instead of presenting a cleared image (LEGO Batman 2 swaps twice per frame and
 	// flickered black every other frame on all GPUs)
-	if (GetChainInfo(mainWindow).swapchainImageIndex == -1 && GetChainInfo(mainWindow).hasPresentedImage)
+	if (GetConfig().mandacaru_fix_swap_keep_image.GetValue() && GetChainInfo(mainWindow).swapchainImageIndex == -1 && GetChainInfo(mainWindow).hasPresentedImage)
 		return;
 
 	if(!AcquireNextSwapchainImage(mainWindow))

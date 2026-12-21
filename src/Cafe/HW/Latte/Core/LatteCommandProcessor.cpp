@@ -1,5 +1,5 @@
 #include "Cafe/HW/Latte/ISA/RegDefines.h"
-#include "Common/Tuning.h"
+#include "config/CemuConfig.h"
 #include "Cafe/OS/libs/gx2/GX2.h" // for write gatherer and special state. Get rid of dependency
 #include "Cafe/OS/libs/gx2/GX2_Event.h" // for notification callbacks
 #include "Cafe/HW/Latte/Renderer/Renderer.h"
@@ -203,7 +203,7 @@ uint32 LatteCP_readU32Deprc()
 		// occlusion query results reach the guest as soon as the GPU is done with them, not only on the next (virtual) vsync.
 		// A title that waits on GX2QueryGetOcclusionResult after each query otherwise loses up to a vsync per query: Splinter Cell
 		// Blacklist runs 3 per frame and was locked at 20 fps
-		if (LatteQuery_HasPendingGX2Queries())
+		if (GetConfig().mandacaru_fix_query_idle_poll.GetValue() && LatteQuery_HasPendingGX2Queries())
 			LatteQuery_UpdateFinishedQueries();
 #if defined(__ANDROID__)
 		// V11.28: a thread da GPU ficava em loop apertado (pause+yield) ate chegar o proximo comando, mantendo ~100% de um
@@ -556,11 +556,10 @@ static void LatteCP_waitForMemory(uint32 physAddr, uint32 fenceValue, uint32 fen
 // bookkeeping: the write is the driver's own (TCL retire marker after each submission, GX2 read pointer), not a sign of
 // progress the title uses, so the wait stays open and is checked again before the next effect
 // switch to turn the recheck off (back to the old behavior) if a title ever hangs the GPU thread on a wait
-// "cp_recheck_wait" in tuning.txt (1 = on, the default)
+// Experimental/Hackers > Correcoes Mandacaru
 static bool LatteCP_RecheckEnabled()
 {
-	static const bool s_enabled = Tuning::IsOn("cp_recheck_wait");
-	return s_enabled;
+	return GetConfig().mandacaru_fix_cp_recheck_wait.GetValue();
 }
 
 static inline void LatteCP_recheckLastWait(bool bookkeeping = false)

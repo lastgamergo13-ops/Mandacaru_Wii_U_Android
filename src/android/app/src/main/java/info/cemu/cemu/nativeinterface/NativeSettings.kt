@@ -590,6 +590,15 @@ object NativeSettings {
         const val INVALID_ACCESS_ABSORBER = 9
         const val PRECOMPILE_ALL = 10
         const val TURNIP_FULL_EXT = 11
+        const val MUTEX_INHERIT = 12
+        const val CP_RECHECK_WAIT = 13
+        const val JIT_PSQ_INDEXED = 14
+        const val JIT_FSEL_PS1 = 15
+        const val TITLE_FIXES = 16
+        const val QUERY_IDLE_POLL = 17
+        const val SWAP_KEEP_IMAGE = 18
+        const val GHS_GUEST_MUTEX = 19
+        const val DROP_BROKEN_UPDATE = 20
     }
 
     @JvmStatic

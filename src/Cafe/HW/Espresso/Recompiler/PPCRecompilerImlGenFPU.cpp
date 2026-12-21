@@ -1,5 +1,5 @@
 #include "Cafe/HW/Espresso/EspressoISA.h"
-#include "Common/Tuning.h"
+#include "config/CemuConfig.h"
 #include "../Interpreter/PPCInterpreterInternal.h"
 #include "PPCRecompiler.h"
 #include "PPCRecompilerIml.h"
@@ -682,17 +682,15 @@ bool PPCRecompilerImlGen_FNEG(ppcImlGenContext_t* ppcImlGenContext, uint32 opcod
 	return true;
 }
 
-// "jit_psq_indexed" and "jit_fsel_ps1" in tuning.txt (1 = on, the default)
+// Experimental/Hackers > Correcoes Mandacaru
 static bool PPCRecompilerImlGen_PsqIndexedEnabled()
 {
-	static const bool s_enabled = Tuning::IsOn("jit_psq_indexed");
-	return s_enabled;
+	return GetConfig().mandacaru_fix_jit_psq_indexed.GetValue();
 }
 
 static bool PPCRecompilerImlGen_FselPs1Enabled()
 {
-	static const bool s_enabled = Tuning::IsOn("jit_fsel_ps1");
-	return s_enabled;
+	return GetConfig().mandacaru_fix_jit_fsel_ps1.GetValue();
 }
 
 bool PPCRecompilerImlGen_FSEL(ppcImlGenContext_t* ppcImlGenContext, uint32 opcode)

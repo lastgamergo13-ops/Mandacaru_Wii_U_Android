@@ -205,6 +205,51 @@ fun ExperimentalSettingsScreen(navigateBack: () -> Unit, goToQualityOfLifeSettin
             label = "Logs de diagnostico extras",
             description = "Linhas [GP], [Readback], [Perf] pipelines e tamanho dos shaders lentos.",
         )
+        MandacaruToggle(
+            flag = NativeSettings.MandacaruFlag.MUTEX_INHERIT,
+            label = "Heranca de prioridade de mutex",
+            description = "Uma thread que espera um mutex empresta a sua prioridade a quem o segura (Smash Bros. travava ao carregar fase). Vale a partir do proximo jogo.",
+        )
+        MandacaruToggle(
+            flag = NativeSettings.MandacaruFlag.CP_RECHECK_WAIT,
+            label = "GPU: reconferir a espera de memoria",
+            description = "O processador de comandos da GPU confere de novo a ultima espera antes do proximo comando (Watch Dogs congelava apos ~1000 s). Vale a partir do proximo jogo.",
+        )
+        MandacaruToggle(
+            flag = NativeSettings.MandacaruFlag.JIT_PSQ_INDEXED,
+            label = "Recompilador: psq indexado",
+            description = "psq_lx/psq_stx/psq_lux/psq_stux recompilados em vez de interpretados (menos CPU no Spider-Man 2). O cache AOT do jogo e refeito ao mudar.",
+        )
+        MandacaruToggle(
+            flag = NativeSettings.MandacaruFlag.JIT_FSEL_PS1,
+            label = "Recompilador: fsel copia o ps1",
+            description = "fsel copia o registrador inteiro, como o interpretador (corrige a selva preta do Assassins Creed IV). O cache AOT do jogo e refeito ao mudar.",
+        )
+        MandacaruToggle(
+            flag = NativeSettings.MandacaruFlag.TITLE_FIXES,
+            label = "Patches de codigo por jogo",
+            description = "Corrige corridas dentro do proprio jogo (Ninja Gaiden 3, Monster Hunter 3 Ultimate, New Super Mario Bros. U e Luigi U, Hot Wheels, Fast and Furious Showdown). So age no jogo certo. Vale a partir do proximo jogo.",
+        )
+        MandacaruToggle(
+            flag = NativeSettings.MandacaruFlag.QUERY_IDLE_POLL,
+            label = "Occlusion queries com a GPU ociosa",
+            description = "Entrega o resultado das queries na hora, nao so no proximo vsync (Splinter Cell Blacklist ficava preso em 20 fps). Vale a partir do proximo jogo.",
+        )
+        MandacaruToggle(
+            flag = NativeSettings.MandacaruFlag.SWAP_KEEP_IMAGE,
+            label = "Swap sem desenho mantem a imagem",
+            description = "Um swap sem nada desenhado mantem a imagem anterior em vez de piscar preto (LEGO Batman 2). So no Vulkan. Vale a partir do proximo jogo.",
+        )
+        MandacaruToggle(
+            flag = NativeSettings.MandacaruFlag.GHS_GUEST_MUTEX,
+            label = "Mutex do runtime do jogo (GHS) no guest",
+            description = "__ghsLock usa um mutex do guest e nao trava as threads de outros nucleos (Spider-Man). Vale a partir do proximo jogo.",
+        )
+        MandacaruToggle(
+            flag = NativeSettings.MandacaruFlag.DROP_BROKEN_UPDATE,
+            label = "Ignorar atualizacoes que quebram jogos",
+            description = "ZombiU (USA) inicia sem a atualizacao v32, que da tela preta. Vale a partir do proximo jogo.",
+        )
         SingleSelection(
             label = tr("Depuracao: mostrar alvo bruto (deixe Desligado)"),
             initialChoice = NativeSettings::getMandacaruDebugView,

@@ -929,6 +929,15 @@ static ConfigValue<bool>* MandacaruFlagByIndex(jint index)
 	case 9: return &c.mandacaru_invalid_access_absorber;
 	case 10: return &c.mandacaru_precompile_all;
 	case 11: return &c.mandacaru_turnip_full_ext;
+	case 12: return &c.mandacaru_fix_mutex_inherit;
+	case 13: return &c.mandacaru_fix_cp_recheck_wait;
+	case 14: return &c.mandacaru_fix_jit_psq_indexed;
+	case 15: return &c.mandacaru_fix_jit_fsel_ps1;
+	case 16: return &c.mandacaru_fix_title_fixes;
+	case 17: return &c.mandacaru_fix_query_idle_poll;
+	case 18: return &c.mandacaru_fix_swap_keep_image;
+	case 19: return &c.mandacaru_fix_ghs_guest_mutex;
+	case 20: return &c.mandacaru_fix_drop_broken_update;
 	default: return nullptr;
 	}
 }
