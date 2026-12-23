@@ -939,6 +939,7 @@ static ConfigValue<bool>* MandacaruFlagByIndex(jint index)
 	case 19: return &c.mandacaru_fix_ghs_guest_mutex;
 	case 20: return &c.mandacaru_fix_drop_broken_update;
 	case 21: return &c.mandacaru_streamout_readback;
+	case 22: return &c.mandacaru_preload_ram_limit;
 	default: return nullptr;
 	}
 }

@@ -255,6 +255,11 @@ fun ExperimentalSettingsScreen(navigateBack: () -> Unit, goToQualityOfLifeSettin
             label = "Streamout: resultado visivel para a CPU",
             description = "Desligado por padrao. Copia o que a GPU calculou por streamout para a memoria do jogo (teste no Watch Dogs). A CPU passa a esperar a GPU, o que pode reduzir o fps. So no Vulkan.",
         )
+        MandacaruToggle(
+            flag = NativeSettings.MandacaruFlag.PRELOAD_RAM_LIMIT,
+            label = "Pre-carga de pipelines com pouca RAM",
+            description = "Usa 1 thread em aparelhos com menos de 6 GiB (a maioria dos de 6 GB entra aqui) e 2 nos demais. Menos memoria, carregamento mais demorado. Vale ao abrir o proximo jogo.",
+        )
         SingleSelection(
             label = tr("Depuracao: mostrar alvo bruto (deixe Desligado)"),
             initialChoice = NativeSettings::getMandacaruDebugView,

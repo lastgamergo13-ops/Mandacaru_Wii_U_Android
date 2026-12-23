@@ -15,6 +15,9 @@
 #include "Cemu/FileCache/FileCache.h"
 #include "Cafe/HW/Latte/Core/LatteShaderCache.h"
 #include "util/helpers/helpers.h"
+#if defined(__ANDROID__)
+#include <unistd.h>
+#endif
 #include <openssl/sha.h>
 
 struct
@@ -157,8 +160,20 @@ uint32 VulkanPipelineStableCache::BeginLoading(uint64 cacheTitleId)
 	if (GetConfig().limit_shader_compiler_threads)
 		m_numCompilationThreads = std::min<uint32>(m_numCompilationThreads.load(), 2u);
 
+#if defined(__ANDROID__)
+	// Mandacaru: cada thread compilando um pipeline segura muita RAM no driver e a criacao no driver ja e serializada no
+	// Android, entao mais threads gastam memoria sem ganhar quase nada
+	if (GetConfig().mandacaru_preload_ram_limit.GetValue())
+	{
+		const uint64 ramBytes = (uint64)sysconf(_SC_PHYS_PAGES) * (uint64)sysconf(_SC_PAGE_SIZE);
+		m_numCompilationThreads = std::min<uint32>(m_numCompilationThreads.load(), ramBytes < 6ull * 1024 * 1024 * 1024 ? 1u : 2u);
+	}
+#endif
+
 	if (VulkanRenderer::GetInstance()->GetDisableMultithreadedCompilation())
 		m_numCompilationThreads = 1;
+
+	cemuLog_log(LogType::Force, "[Pipeline] threads da pre-carga: {}", m_numCompilationThreads.load());
 
 	for (uint32 i = 0; i < m_numCompilationThreads; i++)
 	{

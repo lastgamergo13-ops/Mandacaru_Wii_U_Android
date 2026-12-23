@@ -544,6 +544,7 @@ struct CemuConfig
 	ConfigValue<bool> mandacaru_fix_ghs_guest_mutex{ true }; // __ghsLock/__ghsUnlock com OSMutex do guest (desligado = mutex do host, como antes)
 	ConfigValue<bool> mandacaru_fix_drop_broken_update{ true }; // Inicia o titulo sem uma atualizacao conhecida por quebrar o jogo (ZombiU v32)
 	ConfigValue<bool> mandacaru_streamout_readback{ false };    // copia o resultado do streamout para a memoria do jogo (a CPU consegue ler); custa fps
+	ConfigValue<bool> mandacaru_preload_ram_limit{ true };       // pre-carga de pipelines com 1 thread (< 6 GiB de RAM) ou 2: menos RAM, carregamento mais lento
 
 	// graphics
 	ConfigValue<GraphicAPI> graphic_api{ kDefaultGraphicsAPI };
