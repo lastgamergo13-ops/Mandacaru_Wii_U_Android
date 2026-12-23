@@ -1453,6 +1453,58 @@ void VulkanRenderer::draw_beginSequence()
 	}
 }
 
+extern bool _transformFeedbackIsActive;
+
+// Streamout writes the vertices of a draw one after another in the order the GPU processes them, for an indexed draw that is
+// index buffer order. The generated shaders place vertex n at gl_VertexIndex, which for an indexed draw is the index value,
+// so the outputs would end up at the slots of the referenced vertices instead (Watch Dogs builds an index list of the
+// scene nodes to test and reads the results back in list order). For these draws the vertex data is gathered in index
+// order into a temporary buffer and drawn without indices
+bool VulkanRenderer::draw_streamoutWantsDeindex(Latte::LATTE_VGT_DMA_INDEX_TYPE::E_INDEX_TYPE indexType) const
+{
+	if (!_transformFeedbackIsActive || m_useHostMemoryForCache)
+		return false;
+	if (indexType == Latte::LATTE_VGT_DMA_INDEX_TYPE::E_INDEX_TYPE::AUTO)
+		return false;
+	if (LatteSHRC_GetActiveGeometryShader())
+		return false;
+	const LattePrimitiveMode primitiveMode = static_cast<LattePrimitiveMode>(LatteGPUState.contextRegister[mmVGT_PRIMITIVE_TYPE]);
+	// list primitives only, their index data is used as is (no restart, no quad expansion)
+	return primitiveMode == LattePrimitiveMode::POINTS || primitiveMode == LattePrimitiveMode::LINES || primitiveMode == LattePrimitiveMode::TRIANGLES;
+}
+
+void VulkanRenderer::draw_deindexVertexBuffersForStreamout(const void* hostIndices, Renderer::INDEX_TYPE hostIndexType, uint32 indexCount, uint32 baseVertex)
+{
+	LatteFetchShader* fetchShader = LatteSHRC_GetActiveFetchShader();
+	const uint32* bufferRegStartPtr = LatteGPUState.contextRegister + mmSQ_VTX_ATTRIBUTE_BLOCK_START;
+	for (auto& bufferGroup : fetchShader->bufferGroups)
+	{
+		if (!bufferGroup.hasVtxIndexAccess)
+			continue; // per instance data stays bound as is
+		const uint32 bufferIndex = bufferGroup.attributeBufferIndex;
+		const uint32* bufferRegs = bufferRegStartPtr + bufferIndex * 7;
+		const MPTR bufferAddress = bufferRegs[0];
+		const uint32 bufferSize = bufferRegs[1] + 1;
+		const uint32 stride = (bufferRegs[2] >> 11) & 0xFFFF;
+		if (bufferAddress == MPTR_NULL || stride == 0)
+			continue;
+		const uint32 outSize = std::max<uint32>(indexCount * stride, 4);
+		auto alloc = memoryManager->getMetalStrideWorkaroundAllocator().AllocateBufferMemory(outSize, 128);
+		const uint8* src = memory_getPointerFromPhysicalOffset(bufferAddress);
+		for (uint32 k = 0; k < indexCount; k++)
+		{
+			const uint32 idx = (hostIndexType == INDEX_TYPE::U16 ? (uint32)((const uint16*)hostIndices)[k] : ((const uint32*)hostIndices)[k]) + baseVertex;
+			uint8* dst = alloc.memPtr + (size_t)k * stride;
+			if ((uint64)idx * stride + stride <= bufferSize)
+				memcpy(dst, src + (size_t)idx * stride, stride);
+			else
+				memset(dst, 0, stride);
+		}
+		// this also invalidates the cached binding, so the next draw binds the regular vertex buffer again
+		buffer_bindVertexStrideWorkaroundBuffer(alloc.vkBuffer, alloc.bufferOffset, bufferIndex, outSize);
+	}
+}
+
 void VulkanRenderer::draw_execute_first(uint32 baseVertex, uint32 baseInstance, uint32 instanceCount, uint32 count, MPTR indexDataMPTR, Latte::LATTE_VGT_DMA_INDEX_TYPE::E_INDEX_TYPE indexType, const LatteDrawcallContext& drawcallContext)
 {
 	if (m_state.drawSequenceSkip)
@@ -1479,6 +1531,9 @@ void VulkanRenderer::draw_execute_first(uint32 baseVertex, uint32 baseInstance, 
 	m_streamoutState.baseVertex = baseVertex;
 	m_streamoutState.baseInstance = baseInstance;
 	LatteStreamout_PrepareDrawcall(count, instanceCount);
+	const bool streamoutDeindex = draw_streamoutWantsDeindex(indexType);
+	if (streamoutDeindex)
+		m_streamoutState.baseVertex = 0; // drawn without indices from vertex 0, see draw_deindexVertexBuffersForStreamout
 
 	// update uniform vars
 	LatteDecompilerShader* vertexShader = LatteSHRC_GetActiveVertexShader();
@@ -1544,6 +1599,8 @@ void VulkanRenderer::draw_execute_first(uint32 baseVertex, uint32 baseInstance, 
 		// synchronize vertex and uniform cache and update buffer bindings
 		uint8 stageUniformModifiedMask = 0;
 		LatteBufferCache_Sync(indexMax + baseVertex, baseInstance, instanceCount, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, stageUniformModifiedMask);
+		if (streamoutDeindex && hostIndexType != INDEX_TYPE::NONE)
+			draw_deindexVertexBuffersForStreamout(indexAllocation.mem, hostIndexType, hostIndexCount, baseVertex);
 	}
 
 	PipelineInfo* pipeline_info = draw_getOrCreateGraphicsPipeline(count);
@@ -1632,7 +1689,12 @@ void VulkanRenderer::draw_execute_first(uint32 baseVertex, uint32 baseInstance, 
 		vkCmdBindDescriptorSets(m_state.currentCommandBuffer, VK_PIPELINE_BIND_POINT_GRAPHICS, vkObjPipeline->m_pipelineLayout, 2, 1, &geometryDS->m_vkObjDescriptorSet->descriptorSet, numDynOffsets, dynamicOffsets);
 	}
 	// draw
-	if (hostIndexType != INDEX_TYPE::NONE)
+	if (streamoutDeindex && hostIndexType != INDEX_TYPE::NONE)
+	{
+		CRUMB("Latte draw: vkCmdDraw (streamout)");
+		vkCmdDraw(m_state.currentCommandBuffer, hostIndexCount, instanceCount, 0, baseInstance);
+	}
+	else if (hostIndexType != INDEX_TYPE::NONE)
 	{
 		CRUMB("Latte draw: vkCmdDrawIndexed");
 		if (m_state.activeFBO && GetConfig().mandacaru_extra_diagnostics.GetValue())
