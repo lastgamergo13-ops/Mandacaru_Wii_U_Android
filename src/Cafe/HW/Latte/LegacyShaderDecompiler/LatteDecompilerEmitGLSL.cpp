@@ -3714,7 +3714,17 @@ void LatteDecompiler_emitClauseCode(LatteDecompilerShaderContext* shaderContext,
 		// if pixel is disabled, then skip loop
 		src->add("{" _CRLF);
 		src->addFmt("bool loopActive = {};" _CRLF, _getActiveMaskCVarName(shaderContext, cfInstruction->activeStackDepth + 1));
-		if (ActiveSettings::ShaderPreventInfiniteLoopsEnabled())
+		if (g_renderer->GetType() == RendererAPI::Vulkan)
+		{
+			// the hardware runs the loop for the trip count of its loop constant; shaders compiled from HLSL for-loops
+			// have no LOOP_BREAK at all and would never leave a plain while
+			src->addFmt("int loopCounter{} = 0;" _CRLF, (sint32)cfInstruction->cfAddr);
+			src->addFmt("while( {} == true && loopCounter{} < uf_loopCount[{}].{} )" _CRLF, _getActiveMaskCVarName(shaderContext, cfInstruction->activeStackDepth + 1), (sint32)cfInstruction->cfAddr,
+				cfInstruction->loopConstIndex / 4, "xyzw"[cfInstruction->loopConstIndex & 3]);
+			src->add("{" _CRLF);
+			src->addFmt("loopCounter{}++;" _CRLF, (sint32)cfInstruction->cfAddr);
+		}
+		else if (ActiveSettings::ShaderPreventInfiniteLoopsEnabled())
 		{
 			// with iteration limit to prevent infinite loops
 			src->addFmt("int loopCounter{} = 0;" _CRLF, (sint32)cfInstruction->cfAddr);

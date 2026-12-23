@@ -481,6 +481,16 @@ void VulkanRenderer::uniformData_updateUniformVars(uint32 shaderStageIndex, Latt
 			}
 		}
 	}
+	if (shader->uniform.loc_loopCount >= 0)
+	{
+		// loop constants: 32 per stage, pixel, vertex, geometry
+		extern bool g_latteLoopConstSeen;
+		const uint32 stageBase = shader->shaderType == LatteConst::ShaderType::Pixel ? 0 : shader->shaderType == LatteConst::ShaderType::Vertex ? 32 : 64;
+		const uint32* loopConst = LatteGPUState.contextRegister + LATTE_REG_BASE_LOOP_CONST + stageBase;
+		sint32* counts = (sint32*)GET_UNIFORM_DATA_PTR(shader->uniform.loc_loopCount);
+		for (uint32 i = 0; i < 32; i++)
+			counts[i] = g_latteLoopConstSeen ? (sint32)(loopConst[i] & 0xFFF) : 0x7FFFFFFF;
+	}
 	dynamicOffsetInfo.uniformVarBufferOffset[shaderStageIndex] = uniformData_uploadUniformDataBufferGetOffset({(uint8*)uniformBuf, shader->uniform.uniformRangeSize});
 }
 
@@ -618,7 +628,10 @@ VkDescriptorSetInfo* VulkanRenderer::draw_getOrCreateDescriptorSet(PipelineInfo*
 	auto& ds_cache = pipeline_info->GetDescriptorSetCache(shader->shaderType);
 	const auto it = ds_cache.find(stateHash);
 	if (it != ds_cache.cend())
+	{
+		it->second->lastUsedFrame = m_descriptorSetFrame;
 		return it->second;
+	}
 
 	VkDescriptorSetLayout descriptor_set_layout;
 	switch (shader->shaderType)
@@ -647,18 +660,14 @@ VkDescriptorSetInfo* VulkanRenderer::draw_getOrCreateDescriptorSet(PipelineInfo*
 	dsInfo->stateHash = stateHash;
 	dsInfo->shaderType = shader->shaderType;
 	dsInfo->pipeline_info = pipeline_info;
+	dsInfo->lastUsedFrame = m_descriptorSetFrame;
+	descriptorSets_track(dsInfo);
 
 	dsInfo->m_vkObjDescriptorSet = new VKRObjectDescriptorSet();
 	auto vkObjDS = dsInfo->m_vkObjDescriptorSet;
 
-	VkDescriptorSetAllocateInfo allocInfo = {};
-	allocInfo.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO;
-	allocInfo.descriptorPool = m_descriptorPool;
-	allocInfo.descriptorSetCount = 1;
-	allocInfo.pSetLayouts = &descriptor_set_layout;
-
 	VkDescriptorSet result;
-	if (vkAllocateDescriptorSets(m_logicalDevice, &allocInfo, &result) != VK_SUCCESS)
+	if (!AllocateDrawDescriptorSet(descriptor_set_layout, result, vkObjDS->pool))
 	{
 		UnrecoverableError(fmt::format("Failed to allocate descriptor sets. Currently allocated: Descriptors={} TextureSamplers={} DynUniformBuffers={} StorageBuffers={}",
 			performanceMonitor.vk.numDescriptorSets.get(),

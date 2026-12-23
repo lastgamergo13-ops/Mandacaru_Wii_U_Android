@@ -333,6 +333,9 @@ LatteCMDPtr LatteCP_itStreamoutBufferUpdate(LatteCMDPtr cmd, uint32 nWords)
 	return cmd;
 }
 
+// set once the title sends loop constants (SQ_LOOP_CONST: trip count in bits 0-11); until then loops stay unbounded
+bool g_latteLoopConstSeen = false;
+
 template<uint32 registerBaseMode>
 void LatteCP_itSetRegistersGeneric_handleSpecialRanges(uint32 registerStartIndex, uint32 registerEndIndex)
 {
@@ -1313,7 +1316,8 @@ void LatteCP_processCommandBuffer(DrawPassContext& drawPassCtx)
 				break;
 				case IT_SET_LOOP_CONST:
 				{
-					// todo
+					LatteCP_itSetRegistersGeneric<LATTE_REG_BASE_LOOP_CONST>(cmdData, nWords);
+					g_latteLoopConstSeen = true;
 				}
 				break;
 				case IT_SURFACE_SYNC:
@@ -1719,7 +1723,8 @@ void LatteCP_ProcessRingbuffer()
 			}
 			case IT_SET_LOOP_CONST:
 			{
-				// todo
+				LatteCP_itSetRegistersGeneric<LATTE_REG_BASE_LOOP_CONST>(cmd, nWords);
+				g_latteLoopConstSeen = true;
 				break;
 			}
 			case IT_SET_PREDICATION:

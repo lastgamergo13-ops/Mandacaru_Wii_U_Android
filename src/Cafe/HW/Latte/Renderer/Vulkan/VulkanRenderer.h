@@ -45,6 +45,8 @@ struct VkDescriptorSetInfo
 	LatteConst::ShaderType shaderType{};
 	uint64 stateHash{};
 	class PipelineInfo* pipeline_info{};
+	uint32 lastUsedFrame{ 0 };
+	uint32 trackIndex{ 0xFFFFFFFF }; // position in VulkanRenderer::m_trackedDescriptorSets
 
 	// tracking for allocated descriptors
 	uint8 statsNumSamplerTextures{ 0 };
@@ -298,6 +300,13 @@ public:
 
 	void DrawBackbufferQuad(LatteTextureView* texView, RendererOutputShader* shader, bool useLinearTexFilter, sint32 imageX, sint32 imageY, sint32 imageWidth, sint32 imageHeight, bool padView, bool clearBackground) override;
 	void CreateDescriptorPool();
+	VkDescriptorPool CreateDescriptorPoolObject();
+	bool AllocateDrawDescriptorSet(VkDescriptorSetLayout layout, VkDescriptorSet& setOut, VkDescriptorPool& poolOut);
+	void descriptorSets_track(VkDescriptorSetInfo* dsInfo);
+	void descriptorSets_untrack(VkDescriptorSetInfo* dsInfo);
+	void descriptorSets_evictUnused();
+	std::vector<VkDescriptorSetInfo*> m_trackedDescriptorSets;
+	uint32 m_descriptorSetFrame = 1;
 	VkDescriptorSet backbufferBlit_createDescriptorSet(VkDescriptorSetLayout descriptor_set_layout, LatteTextureViewVk* texViewVk, bool useLinearTexFilter);
 
 	// AMD FSR 1.0 (EASU+RCAS) two-pass upscale - mirrors DrawBackbufferQuad above, but the
@@ -475,6 +484,7 @@ private:
 	VkRenderPass m_imguiRenderPass = VK_NULL_HANDLE;
 
 	VkDescriptorPool m_descriptorPool;
+	std::vector<VkDescriptorPool> m_extraDescriptorPools; // added when m_descriptorPool is full, used for drawcall descriptor sets
 
   public:
 	struct QueueFamilyIndices
