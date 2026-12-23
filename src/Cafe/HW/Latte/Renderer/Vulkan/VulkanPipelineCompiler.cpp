@@ -406,7 +406,7 @@ bool PipelineCompiler::InitShaderStages(VulkanRenderer* vkRenderer, RendererShad
 	else if (m_rectEmulationGS)
 		shaderStages.emplace_back(vkRenderer->CreatePipelineShaderStageCreateInfo(VK_SHADER_STAGE_GEOMETRY_BIT, m_rectEmulationGS->GetShaderModule(), "main"));
 
-	if (vkPixelShader)
+	if (vkPixelShader && rasterizer.rasterizerDiscardEnable == VK_FALSE) // the vertex shader may export nothing then
 		shaderStages.emplace_back(vkRenderer->CreatePipelineShaderStageCreateInfo(VK_SHADER_STAGE_FRAGMENT_BIT, vkPixelShader->GetShaderModule(), "main"));
 
 	return true;

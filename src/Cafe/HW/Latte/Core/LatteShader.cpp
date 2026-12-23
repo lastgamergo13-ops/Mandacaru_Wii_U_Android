@@ -525,7 +525,13 @@ void LatteSHRC_UpdateVSBaseHash(uint8* vertexShaderPtr, uint32 vertexShaderSize,
 	uint64 vsHash1 = 0;
 	uint64 vsHash2 = 0;
 	_calculateShaderProgramHash(vsProgramCode, vertexShaderSize, &hashCacheVS, &vsHash1, &vsHash2);
-	uint64 vsHash = vsHash1 + vsHash2 + fetchShader->key + _activePSImportTable.key + (usesGeometryShader ? 0x1111ULL : 0ULL);
+	// a vertex shader whose primitives are discarded exports no parameters (see _vsParamExportsUnused), so the PS inputs
+	// don't matter and one compiled shader serves every bound pixel shader. Vulkan only
+	uint64 psImportKey = _activePSImportTable.key;
+	if (!usesGeometryShader && g_renderer->GetType() == RendererAPI::Vulkan && LatteGPUState.contextNew.IsRasterizerDiscarded() &&
+		LatteGPUState.contextNew.VGT_PRIMITIVE_TYPE.get_PRIMITIVE_MODE() != Latte::LATTE_VGT_PRIMITIVE_TYPE::E_PRIMITIVE_TYPE::RECTS)
+		psImportKey = 0x5D15CA4D0000ULL;
+	uint64 vsHash = vsHash1 + vsHash2 + fetchShader->key + psImportKey + (usesGeometryShader ? 0x1111ULL : 0ULL);
 
 	uint32 tmp = LatteGPUState.contextNew.PA_CL_VTE_CNTL.getRawValue() ^ 0x43F;
 	vsHash += tmp;
@@ -1224,7 +1230,7 @@ void LatteSHRC_UpdateActiveShaders()
 	hasher.MixIn(b, c);
 
 	constexpr uint32 PA_CL_VTE_CNTL_MASK = 0x3F; // viewport scale and offset enable bits
-	constexpr uint32 PA_CL_CLIP_CNTL_MASK = 1 << 19; // DX_CLIP_SPACE_DEF (halfZ)
+	constexpr uint32 PA_CL_CLIP_CNTL_MASK = (1 << 19) | (1 << 22); // DX_CLIP_SPACE_DEF (halfZ) | DX_RASTERIZATION_KILL (discard)
 	constexpr uint32 VGT_PRIMITIVE_TYPE_MASK = 0x3F;
 	constexpr uint32 SPI_PS_IN_CONTROL_0_MASK = 0x3F | (1 << 8) | (0x1F << 10) | (0xF << 15) | (0x7F << 19);
 	constexpr uint32 SPI_PS_IN_CONTROL_1_MASK = 0x1FF << 8; // front-face settings (gl_FrontFacing)
