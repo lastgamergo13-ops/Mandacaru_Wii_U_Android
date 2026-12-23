@@ -15,6 +15,7 @@ void Mandacaru_CountDraw(uint32 width, uint32 height, uint32 vertexCount, uint32
 extern std::atomic<uint64> g_latteSkipRtInvalid, g_latteSkipNoAttach, g_latteSkipShaderErr, g_latteSkipSpecial8, g_latteSkipSpecial5; // Mandacaru (diagnostico), definidos em LattePerformanceMonitor.cpp
 extern std::atomic<uint64> g_latteDrawsSkippedNoPipeline; // Mandacaru (diagnostico), definido em LattePerformanceMonitor.cpp
 #include "Cafe/HW/Latte/Core/LatteShader.h"
+#include "Cafe/HW/Latte/Core/LattePM4.h" // LATTE_REG_BASE_LOOP_CONST
 #include "Cafe/HW/Latte/Core/FetchShader.h"
 #include "Cafe/HW/Latte/Core/LatteIndices.h"
 #include "Cafe/OS/libs/gx2/GX2.h"
