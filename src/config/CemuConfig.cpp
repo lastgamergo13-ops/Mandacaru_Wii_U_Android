@@ -47,6 +47,7 @@ XMLConfigParser CemuConfig::Load(XMLConfigParser& parser)
 	mandacaru_fix_swap_keep_image = parser.get("mandacaru_fix_swap_keep_image", mandacaru_fix_swap_keep_image.GetInitValue());
 	mandacaru_fix_ghs_guest_mutex = parser.get("mandacaru_fix_ghs_guest_mutex", mandacaru_fix_ghs_guest_mutex.GetInitValue());
 	mandacaru_fix_drop_broken_update = parser.get("mandacaru_fix_drop_broken_update", mandacaru_fix_drop_broken_update.GetInitValue());
+	mandacaru_streamout_readback = parser.get("mandacaru_streamout_readback", mandacaru_streamout_readback.GetInitValue());
 	enable_recompiler_aot_cache = parser.get("enable_recompiler_aot_cache_v2", enable_recompiler_aot_cache.GetInitValue());
 	limit_shader_compiler_threads = parser.get("limit_shader_compiler_threads", limit_shader_compiler_threads.GetInitValue());
 	limit_to_half_fps = parser.get("limit_to_half_fps", limit_to_half_fps.GetInitValue());
@@ -388,6 +389,7 @@ XMLConfigParser CemuConfig::Save(XMLConfigParser& parser)
 	config.set("mandacaru_fix_swap_keep_image", mandacaru_fix_swap_keep_image.GetValue());
 	config.set("mandacaru_fix_ghs_guest_mutex", mandacaru_fix_ghs_guest_mutex.GetValue());
 	config.set("mandacaru_fix_drop_broken_update", mandacaru_fix_drop_broken_update.GetValue());
+	config.set("mandacaru_streamout_readback", mandacaru_streamout_readback.GetValue());
 	config.set("enable_recompiler_aot_cache_v2", enable_recompiler_aot_cache.GetValue());
 	config.set("limit_shader_compiler_threads", limit_shader_compiler_threads.GetValue());
 	config.set("limit_to_half_fps", limit_to_half_fps.GetValue());

@@ -168,6 +168,15 @@ sint32 LatteStreamout_GetRingBufferSize();
 void LatteStreamout_PrepareDrawcall(uint32 count, uint32 instanceCount);
 void LatteStreamout_FinishDrawcall(bool useDirectMemoryMode);
 
+// copies of streamout results to guest memory that still wait for the GPU
+extern bool g_streamoutReadbackPending;
+void LatteStreamout_FlushReadbacksSlow();
+inline void LatteStreamout_FlushReadbacks()
+{
+	if (g_streamoutReadbackPending) [[unlikely]]
+		LatteStreamout_FlushReadbacksSlow();
+}
+
 // timing
 
 void LatteTiming_Init();

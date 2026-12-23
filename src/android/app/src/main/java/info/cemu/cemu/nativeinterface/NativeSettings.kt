@@ -599,6 +599,7 @@ object NativeSettings {
         const val SWAP_KEEP_IMAGE = 18
         const val GHS_GUEST_MUTEX = 19
         const val DROP_BROKEN_UPDATE = 20
+        const val STREAMOUT_READBACK = 21 // desligado por padrao
     }
 
     @JvmStatic

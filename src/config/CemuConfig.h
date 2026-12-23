@@ -543,6 +543,7 @@ struct CemuConfig
 	ConfigValue<bool> mandacaru_fix_swap_keep_image{ true }; // Vulkan: swap sem nada copiado mantem a imagem anterior (LEGO Batman 2)
 	ConfigValue<bool> mandacaru_fix_ghs_guest_mutex{ true }; // __ghsLock/__ghsUnlock com OSMutex do guest (desligado = mutex do host, como antes)
 	ConfigValue<bool> mandacaru_fix_drop_broken_update{ true }; // Inicia o titulo sem uma atualizacao conhecida por quebrar o jogo (ZombiU v32)
+	ConfigValue<bool> mandacaru_streamout_readback{ false };    // copia o resultado do streamout para a memoria do jogo (a CPU consegue ler); custa fps
 
 	// graphics
 	ConfigValue<GraphicAPI> graphic_api{ kDefaultGraphicsAPI };

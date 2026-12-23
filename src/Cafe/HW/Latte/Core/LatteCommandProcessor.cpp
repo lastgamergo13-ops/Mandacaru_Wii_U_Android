@@ -322,6 +322,7 @@ LatteCMDPtr LatteCP_itStreamoutBufferUpdate(LatteCMDPtr cmd, uint32 nWords)
 	if (storeOffset || mode == 3) // mode 3 without the store bit is not emitted by GX2, it was treated as a store before
 	{
 		// store current offset to memory
+		LatteStreamout_FlushReadbacks();
 		MPTR virtualAddress = memory_physicalToVirtual(physicalAddressWrite);
 		memory_writeU32(virtualAddress + 0x00, bufferOffsetReg << 2);
 	}
@@ -596,6 +597,7 @@ LatteCMDPtr LatteCP_itWaitRegMem(LatteCMDPtr cmd, uint32 nWords)
 	uint32 fenceValue = word3;
 	uint32 fenceMask = word4;
 
+	LatteStreamout_FlushReadbacks(); // the CPU may be waiting for streamout results before it writes the value
 	LatteCP_signalEnterWait();
 	if ((word0 & 0x10) != 0)
 	{
@@ -626,6 +628,7 @@ LatteCMDPtr LatteCP_itMemWrite(LatteCMDPtr cmd, uint32 nWords)
 		cemuLog_log(LogType::Force, "GPU: Invalid itMemWrite to null pointer");
 		return cmd;
 	}
+	LatteStreamout_FlushReadbacks();
 	uint32be* memPtr = (uint32be*)memory_getPointerFromPhysicalOffset(valuePhysAddr);
 	LatteCP_recheckLastWait(valuePhysAddr == GX2::GX2Command_ReadPointerPhysAddress()); // right before the write, see LatteCP_recheckLastWait
 
@@ -664,6 +667,7 @@ LatteCMDPtr LatteCP_itEventWriteEOP(LatteCMDPtr cmd, uint32 nWords)
 
 	cemu_assert_debug(word2 == 0x40000000 || word2 == 0x42000000);
 
+	LatteStreamout_FlushReadbacks();
 	LatteCP_recheckLastWait(true); // GX2 only emits this as the TCL retire marker
 	if (word0 == 0x504 && (word2&0x40000000)) // todo - figure out the flags
 	{
@@ -690,6 +694,7 @@ LatteCMDPtr LatteCP_itMemSemaphore(LatteCMDPtr cmd, uint32 nWords)
 	uint32 semaphoreControl = LatteReadCMD();
 	uint8 SEM_SIGNAL = (semaphoreControl >> 29) & 7;
 
+	LatteStreamout_FlushReadbacks();
 	std::atomic<uint64le>* semaphoreData = _rawPtrToAtomic((uint64le*)memory_getPointerFromPhysicalOffset(semaphorePhysicalAddress));
 	static_assert(sizeof(std::atomic<uint64le>) == sizeof(uint64le));
 
@@ -927,6 +932,7 @@ LatteCMDPtr LatteCP_itHLEBottomOfPipeCB(LatteCMDPtr cmd, uint32 nWords)
 	uint32 timestampHigh = (uint32)LatteReadCMD();
 	uint32 timestampLow = (uint32)LatteReadCMD();
 	uint64 timestamp = ((uint64)timestampHigh << 32ULL) | (uint64)timestampLow;
+	LatteStreamout_FlushReadbacks();
 	// write timestamp
 	*(uint32*)memory_getPointerFromPhysicalOffset(timestampMPTR) = _swapEndianU32((uint32)(timestamp >> 32));
 	*(uint32*)memory_getPointerFromPhysicalOffset(timestampMPTR + 4) = _swapEndianU32((uint32)timestamp);
@@ -1506,6 +1512,7 @@ void LatteCP_processCommandBuffer(DrawPassContext& drawPassCtx)
 				{
 					LatteTextureReadback_UpdateFinishedTransfers(true);
 					LatteQuery_UpdateFinishedQueriesForceFinishAll();
+					LatteStreamout_FlushReadbacks();
 					break;
 				}
 				default:
@@ -1816,6 +1823,7 @@ void LatteCP_ProcessRingbuffer()
 				//LatteCP_skipWords<LatteCP_readU32Deprc>(nWords);
 				LatteTextureReadback_UpdateFinishedTransfers(true);
 				LatteQuery_UpdateFinishedQueriesForceFinishAll();
+				LatteStreamout_FlushReadbacks();
 				break;
 			}
 			default:

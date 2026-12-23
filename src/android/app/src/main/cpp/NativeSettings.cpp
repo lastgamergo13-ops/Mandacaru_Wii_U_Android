@@ -938,6 +938,7 @@ static ConfigValue<bool>* MandacaruFlagByIndex(jint index)
 	case 18: return &c.mandacaru_fix_swap_keep_image;
 	case 19: return &c.mandacaru_fix_ghs_guest_mutex;
 	case 20: return &c.mandacaru_fix_drop_broken_update;
+	case 21: return &c.mandacaru_streamout_readback;
 	default: return nullptr;
 	}
 }

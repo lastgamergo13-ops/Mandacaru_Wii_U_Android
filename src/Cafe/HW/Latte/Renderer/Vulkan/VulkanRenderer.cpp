@@ -1089,6 +1089,8 @@ VulkanRenderer::~VulkanRenderer()
 	memoryManager->DeleteBuffer(m_uniformVarBuffer, m_uniformVarBufferMemory);
 	memoryManager->DeleteBuffer(m_textureReadbackBuffer, m_textureReadbackBufferMemory);
 	memoryManager->DeleteBuffer(m_xfbRingBuffer, m_xfbRingBufferMemory);
+	if (m_xfbReadbackBuffer != VK_NULL_HANDLE)
+		memoryManager->DeleteBuffer(m_xfbReadbackBuffer, m_xfbReadbackMemory); // freeing the memory also unmaps it
 	memoryManager->DeleteBuffer(m_occlusionQueries.bufferQueryResults, m_occlusionQueries.memoryQueryResults);
 	memoryManager->DeleteBuffer(m_bufferCache, m_bufferCacheMemory);
 
@@ -4861,6 +4863,79 @@ void VulkanRenderer::streamout_rendererFinishDrawcall()
 	m_streamoutState.buffer[1].enabled = false;
 	m_streamoutState.buffer[2].enabled = false;
 	m_streamoutState.buffer[3].enabled = false;
+}
+
+// records a copy of the streamout output into host visible memory. Called inside a drawcall, so it never submits: when
+// the buffer is full the results of that drawcall are not copied
+bool VulkanRenderer::streamout_queueReadback(uint32 ringBufferOffset, MPTR physAddress, uint32 size)
+{
+	if (size == 0 || m_xfbReadbackFailed)
+		return false;
+	if (m_xfbReadbackBuffer == VK_NULL_HANDLE)
+	{
+		const VkMemoryPropertyFlags candidates[] = {
+			VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT | VK_MEMORY_PROPERTY_HOST_CACHED_BIT,
+			VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_CACHED_BIT,
+			VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT };
+		bool created = false;
+		for (VkMemoryPropertyFlags flags : candidates)
+		{
+			if (memoryManager->CreateBuffer(XFB_READBACK_SIZE, VK_BUFFER_USAGE_TRANSFER_DST_BIT, flags, m_xfbReadbackBuffer, m_xfbReadbackMemory))
+			{
+				m_xfbReadbackCoherent = (flags & VK_MEMORY_PROPERTY_HOST_COHERENT_BIT) != 0;
+				created = true;
+				break;
+			}
+		}
+		void* ptr = nullptr;
+		if (!created || vkMapMemory(m_logicalDevice, m_xfbReadbackMemory, 0, VK_WHOLE_SIZE, 0, &ptr) != VK_SUCCESS || !ptr)
+		{
+			cemuLog_log(LogType::Force, "Vulkan: cannot create the streamout readback buffer");
+			if (created)
+				memoryManager->DeleteBuffer(m_xfbReadbackBuffer, m_xfbReadbackMemory);
+			m_xfbReadbackBuffer = VK_NULL_HANDLE;
+			m_xfbReadbackFailed = true;
+			return false;
+		}
+		m_xfbReadbackPtr = (uint8*)ptr;
+	}
+	if ((uint64)m_xfbReadbackWriteIndex + size > XFB_READBACK_SIZE)
+		return false;
+	draw_endRenderPass();
+	const uint32 dstOffset = m_xfbReadbackWriteIndex;
+	m_xfbReadbackWriteIndex = (m_xfbReadbackWriteIndex + size + 255) & ~255u;
+
+	barrier_bufferRange<BUFFER_SHADER_WRITE, TRANSFER_READ>(m_xfbRingBuffer, ringBufferOffset, size);
+	VkBufferCopy bufferCopy{};
+	bufferCopy.srcOffset = ringBufferOffset;
+	bufferCopy.dstOffset = dstOffset;
+	bufferCopy.size = size;
+	vkCmdCopyBuffer(m_state.currentCommandBuffer, m_xfbRingBuffer, m_xfbReadbackBuffer, 1, &bufferCopy);
+	barrier_bufferRange<TRANSFER_WRITE, HOST_READ>(m_xfbReadbackBuffer, dstOffset, size);
+
+	m_xfbReadbacks.push_back({ dstOffset, physAddress, size });
+	m_xfbReadbackCmdBufferId = GetCurrentCommandBufferId();
+	return true;
+}
+
+void VulkanRenderer::streamout_flushReadbacks()
+{
+	if (m_xfbReadbacks.empty())
+		return;
+	WaitCommandBufferFinished(m_xfbReadbackCmdBufferId);
+	if (!m_xfbReadbackCoherent)
+	{
+		VkMappedMemoryRange range{};
+		range.sType = VK_STRUCTURE_TYPE_MAPPED_MEMORY_RANGE;
+		range.memory = m_xfbReadbackMemory;
+		range.size = VK_WHOLE_SIZE;
+		vkInvalidateMappedMemoryRanges(m_logicalDevice, 1, &range);
+	}
+	// the data is already in guest byte order, it mirrors what the buffer cache receives
+	for (const XfbReadback& readback : m_xfbReadbacks)
+		memcpy(memory_getPointerFromPhysicalOffset(readback.physAddress), m_xfbReadbackPtr + readback.bufferOffset, readback.size);
+	m_xfbReadbacks.clear();
+	m_xfbReadbackWriteIndex = 0;
 }
 
 void VulkanRenderer::buffer_bindVertexBuffers(std::span<BindBufferParam> bindings)

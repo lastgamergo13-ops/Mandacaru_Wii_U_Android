@@ -1,3 +1,4 @@
+#include "config/CemuConfig.h"
 #include "Cafe/HW/Latte/Core/LatteConst.h"
 #include "Cafe/HW/Latte/ISA/RegDefines.h"
 #include "Cafe/HW/Latte/Core/Latte.h"
@@ -143,6 +144,14 @@ void LatteStreamout_PrepareDrawcall(uint32 count, uint32 instanceCount)
 	_transformFeedbackIsActive = true;
 }
 
+bool g_streamoutReadbackPending = false;
+
+void LatteStreamout_FlushReadbacksSlow()
+{
+	g_streamoutReadbackPending = false;
+	g_renderer->streamout_flushReadbacks();
+}
+
 void LatteStreamout_FinishDrawcall(bool useDirectMemoryMode)
 {
 	if (_transformFeedbackIsActive)
@@ -158,6 +167,9 @@ void LatteStreamout_FinishDrawcall(bool useDirectMemoryMode)
 					g_renderer->bufferCache_copyStreamoutToMainBuffer(activeStreamoutOperation.streamoutBufferWrite[i].ringBufferOffset, activeStreamoutOperation.streamoutBufferWrite[i].rangeAddr, activeStreamoutOperation.streamoutBufferWrite[i].rangeSize);
 				else
 					LatteBufferCache_copyStreamoutDataToCache(activeStreamoutOperation.streamoutBufferWrite[i].rangeAddr, activeStreamoutOperation.streamoutBufferWrite[i].rangeSize, activeStreamoutOperation.streamoutBufferWrite[i].ringBufferOffset);
+				if (GetConfig().mandacaru_streamout_readback.GetValue() &&
+					g_renderer->streamout_queueReadback(activeStreamoutOperation.streamoutBufferWrite[i].ringBufferOffset, activeStreamoutOperation.streamoutBufferWrite[i].rangeAddr, activeStreamoutOperation.streamoutBufferWrite[i].rangeSize))
+					g_streamoutReadbackPending = true;
 			}
 			// advance streamout offset
 			uint32 newOffset = LatteGPUState.contextRegister[mmVGT_STRMOUT_BUFFER_OFFSET_0 + i * 4] + (activeStreamoutOperation.streamoutBufferWrite[i].rangeSize >> 2);

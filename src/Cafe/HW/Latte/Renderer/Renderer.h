@@ -157,6 +157,9 @@ public:
 	virtual void streamout_setupXfbBuffer(uint32 bufferIndex, sint32 ringBufferOffset, uint32 rangeAddr, uint32 rangeSize) = 0;
 	virtual void streamout_begin() = 0;
 	virtual void streamout_rendererFinishDrawcall() = 0;
+	// copy streamout output to guest memory: queue after the draw, flush before the CPU can observe the GPU's progress
+	virtual bool streamout_queueReadback(uint32 ringBufferOffset, MPTR physAddress, uint32 size) { return false; }
+	virtual void streamout_flushReadbacks() {}
 
 	// core drawing logic
 	virtual void draw_beginSequence() = 0;

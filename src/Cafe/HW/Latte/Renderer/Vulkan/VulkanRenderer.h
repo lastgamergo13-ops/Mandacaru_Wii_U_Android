@@ -638,6 +638,8 @@ private:
 	void streamout_begin() override;
 	void bufferCache_copyStreamoutToMainBuffer(uint32 srcOffset, uint32 dstOffset, uint32 size) override;
 	void streamout_rendererFinishDrawcall() override;
+	bool streamout_queueReadback(uint32 ringBufferOffset, MPTR physAddress, uint32 size) override;
+	void streamout_flushReadbacks() override;
 
 	// occlusion queries
 	LatteQueryObject* occlusionQuery_create() override;
@@ -689,6 +691,17 @@ private:
 	// transform feedback ringbuffer
 	VkBuffer m_xfbRingBuffer = VK_NULL_HANDLE;
 	VkDeviceMemory m_xfbRingBufferMemory = VK_NULL_HANDLE;
+	// streamout readback, created on first use
+	static constexpr uint32 XFB_READBACK_SIZE = 16 * 1024 * 1024;
+	struct XfbReadback { uint32 bufferOffset; MPTR physAddress; uint32 size; };
+	std::vector<XfbReadback> m_xfbReadbacks;
+	VkBuffer m_xfbReadbackBuffer = VK_NULL_HANDLE;
+	VkDeviceMemory m_xfbReadbackMemory = VK_NULL_HANDLE;
+	uint8* m_xfbReadbackPtr = nullptr;
+	uint32 m_xfbReadbackWriteIndex = 0;
+	uint64 m_xfbReadbackCmdBufferId = 0;
+	bool m_xfbReadbackCoherent = true;
+	bool m_xfbReadbackFailed = false;
 
 	// buffer cache (attributes, uniforms and streamout)
 	VkBuffer m_bufferCache = VK_NULL_HANDLE;

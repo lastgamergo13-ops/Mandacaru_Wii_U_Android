@@ -99,7 +99,7 @@ fun ExperimentalSettingsScreen(navigateBack: () -> Unit, goToQualityOfLifeSettin
         InfoDialogButton(
             title = tr("Correcoes Mandacaru"),
             explanation = tr(
-                "Cada correcao nova do emulador tem um interruptor aqui. TODAS vem LIGADAS por padrao. " +
+                "Cada correcao nova do emulador tem um interruptor aqui. TODAS vem LIGADAS por padrao, menos as marcadas como desligadas. " +
                         "Se um jogo se comportar pior, desligue a correcao suspeita e teste de novo; nenhuma " +
                         "exige criar arquivos na pasta do app.\n\n" +
                         "Assert suave: quando o emulador detecta uma condicao interna impossivel, registra no log " +
@@ -249,6 +249,11 @@ fun ExperimentalSettingsScreen(navigateBack: () -> Unit, goToQualityOfLifeSettin
             flag = NativeSettings.MandacaruFlag.DROP_BROKEN_UPDATE,
             label = "Ignorar atualizacoes que quebram jogos",
             description = "ZombiU (USA) inicia sem a atualizacao v32, que da tela preta. Vale a partir do proximo jogo.",
+        )
+        MandacaruToggle(
+            flag = NativeSettings.MandacaruFlag.STREAMOUT_READBACK,
+            label = "Streamout: resultado visivel para a CPU",
+            description = "Desligado por padrao. Copia o que a GPU calculou por streamout para a memoria do jogo (teste no Watch Dogs). A CPU passa a esperar a GPU, o que pode reduzir o fps. So no Vulkan.",
         )
         SingleSelection(
             label = tr("Depuracao: mostrar alvo bruto (deixe Desligado)"),
