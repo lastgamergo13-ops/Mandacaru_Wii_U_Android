@@ -3,6 +3,7 @@
 #include <thread>
 #include <vector>
 #include "Cafe/HW/Latte/Core/LatteTextureLoader.h"
+#include "Cafe/HW/Latte/Core/LatteTextureParallel.h"
 
 // V11.28 - Decoders BC1..BC5 -> formatos de 8 bits (RGBA8 / R8 / RG8), usados no OpenGL/GLES quando o driver
 // NAO tem S3TC/RGTC (ex.: Adreno 650). Substituem os decoders "_uncompress" antigos que geravam float32
@@ -88,30 +89,12 @@ namespace LatteTexRGBA8
 	{
 		const sint32 blocksY = (ctx->height + ctx->stepY - 1) / ctx->stepY;
 		const sint32 blocksX = (ctx->width + ctx->stepX - 1) / ctx->stepX;
-		const uint64 totalBlocks = (uint64)blocksX * (uint64)blocksY;
-		const unsigned hw = std::thread::hardware_concurrency();
-		unsigned numThreads = 1;
-		if (totalBlocks >= 16384 && blocksY >= 8 && hw >= 4)
-			numThreads = std::min<unsigned>(4, hw / 2);
-		if (numThreads <= 1)
+		if ((uint64)blocksX * (uint64)blocksY < 16384)
 		{
 			decodeBandDirect(ctx, out, bytesPerTexel, writeBlock, 0, ctx->height);
 			return;
 		}
-		const sint32 rowsPerBand = (sint32)((blocksY + numThreads - 1) / numThreads) * ctx->stepY;
-		std::vector<std::thread> workers;
-		workers.reserve(numThreads - 1);
-		for (unsigned t = 1; t < numThreads; t++)
-		{
-			const sint32 yBegin = (sint32)t * rowsPerBand;
-			if (yBegin >= ctx->height)
-				break;
-			const sint32 yEnd = std::min<sint32>(ctx->height, yBegin + rowsPerBand);
-			workers.emplace_back([=, &writeBlock]() { decodeBandDirect(ctx, out, bytesPerTexel, writeBlock, yBegin, yEnd); });
-		}
-		decodeBandDirect(ctx, out, bytesPerTexel, writeBlock, 0, std::min<sint32>(ctx->height, rowsPerBand));
-		for (auto& w : workers)
-			w.join();
+		LatteTexture_ParallelRows(ctx->height, ctx->stepY, [&](sint32 yBegin, sint32 yEnd) { decodeBandDirect(ctx, out, bytesPerTexel, writeBlock, yBegin, yEnd); });
 	}
 
 	inline uint8 toU8(float v)
@@ -168,30 +151,12 @@ namespace LatteTexRGBA8
 	{
 		const sint32 blocksY = (ctx->height + ctx->stepY - 1) / ctx->stepY;
 		const sint32 blocksX = (ctx->width + ctx->stepX - 1) / ctx->stepX;
-		const uint64 totalBlocks = (uint64)blocksX * (uint64)blocksY;
-		const unsigned hw = std::thread::hardware_concurrency();
-		unsigned numThreads = 1;
-		if (totalBlocks >= 16384 && blocksY >= 8 && hw >= 4)
-			numThreads = std::min<unsigned>(4, hw / 2);
-		if (numThreads <= 1)
+		if ((uint64)blocksX * (uint64)blocksY < 16384)
 		{
 			decodeBand<NCOMP, BLOCKBYTES, SNORM>(ctx, out, decodeBlock, 0, ctx->height);
 			return;
 		}
-		const sint32 rowsPerBand = (sint32)((blocksY + numThreads - 1) / numThreads) * ctx->stepY;
-		std::vector<std::thread> workers;
-		workers.reserve(numThreads - 1);
-		for (unsigned t = 1; t < numThreads; t++)
-		{
-			const sint32 yBegin = (sint32)t * rowsPerBand;
-			if (yBegin >= ctx->height)
-				break;
-			const sint32 yEnd = std::min<sint32>(ctx->height, yBegin + rowsPerBand);
-			workers.emplace_back([=, &decodeBlock]() { decodeBand<NCOMP, BLOCKBYTES, SNORM>(ctx, out, decodeBlock, yBegin, yEnd); });
-		}
-		decodeBand<NCOMP, BLOCKBYTES, SNORM>(ctx, out, decodeBlock, 0, std::min<sint32>(ctx->height, rowsPerBand)); // faixa 0 na thread atual
-		for (auto& w : workers)
-			w.join();
+		LatteTexture_ParallelRows(ctx->height, ctx->stepY, [&](sint32 yBegin, sint32 yEnd) { decodeBand<NCOMP, BLOCKBYTES, SNORM>(ctx, out, decodeBlock, yBegin, yEnd); });
 	}
 
 	template<int NCOMP>

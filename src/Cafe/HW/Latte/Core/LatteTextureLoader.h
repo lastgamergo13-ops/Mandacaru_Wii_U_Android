@@ -6,6 +6,7 @@
 #include "Cafe/HW/Latte/LatteAddrLib/LatteAddrLib.h"
 #include "util/ImageWriter/tga.h"
 #include "Cafe/HW/Latte/Core/LatteTextureETC1Encoder.h"
+#include "Cafe/HW/Latte/Core/LatteTextureParallel.h"
 
 struct LatteTextureLoaderCtx
 {
@@ -1657,6 +1658,22 @@ public:
 	}
 };
 
+// V11.60: divide o laco de decodificacao em faixas de linhas de blocos executadas em ate 4 threads. Os blocos sao independentes
+// (so leitura da entrada e escrita em posicoes distintas da saida). Usado pelos decodificadores BC4/BC5 -> ETC2/EAC, cujo codificador
+// custa varios microssegundos por bloco. bandFn(yBegin, yEnd) processa as linhas [yBegin, yEnd) em passos de stepY.
+template<typename TBandFn>
+inline void LatteTextureLoader_ParallelBands(LatteTextureLoaderCtx* ctx, TBandFn bandFn)
+{
+	const sint32 blocksY = (ctx->height + ctx->stepY - 1) / ctx->stepY;
+	const sint32 blocksX = (ctx->width + ctx->stepX - 1) / ctx->stepX;
+	if ((uint64)blocksX * (uint64)blocksY < 2048)
+	{
+		bandFn((sint32)0, (sint32)ctx->height);
+		return;
+	}
+	LatteTexture_ParallelRows(ctx->height, ctx->stepY, bandFn);
+}
+
 // Transcodes BC1 (opaque diffuse) to ETC2 RGB8 - the Android-friendly target for GPUs
 // that support ETC2 but not BC/S3TC. See LatteTextureETC1Encoder.h for the real,
 // from-specification block encoder this calls into. Same 8 bytes/block rate as BC1
@@ -1682,29 +1699,32 @@ public:
 	void decode(LatteTextureLoaderCtx* textureLoader, uint8* outputData) override
 	{
 		const sint32 blockCountX = getTexelCountX(textureLoader);
-		for (sint32 y = 0; y < textureLoader->height; y += textureLoader->stepY)
+		LatteTextureLoader_ParallelBands(textureLoader, [&](sint32 yBegin, sint32 yEnd)
 		{
-			const sint32 by = y / 4;
-			for (sint32 x = 0; x < textureLoader->width; x += textureLoader->stepX)
+			for (sint32 y = yBegin; y < yEnd; y += textureLoader->stepY)
 			{
-				const sint32 bx = x / 4;
-				uint8* blockData = LatteTextureLoader_GetInput(textureLoader, x, y);
-				// decode the source BC1 block to a plain 4x4 RGBA buffer using the
-				// existing, already battle-tested decoder - unchanged
-				float rgbaBlockFloat[4 * 4 * 4];
-				decodeBC1Block(blockData, rgbaBlockFloat);
-				uint8 rgbaBlock8[4 * 4 * 4];
-				for (sint32 i = 0; i < 16; i++)
+				const sint32 by = y / 4;
+				for (sint32 x = 0; x < textureLoader->width; x += textureLoader->stepX)
 				{
-					rgbaBlock8[i * 4 + 0] = (uint8)(rgbaBlockFloat[i * 4 + 0] * 255.0f);
-					rgbaBlock8[i * 4 + 1] = (uint8)(rgbaBlockFloat[i * 4 + 1] * 255.0f);
-					rgbaBlock8[i * 4 + 2] = (uint8)(rgbaBlockFloat[i * 4 + 2] * 255.0f);
-					rgbaBlock8[i * 4 + 3] = 255;
+					const sint32 bx = x / 4;
+					uint8* blockData = LatteTextureLoader_GetInput(textureLoader, x, y);
+					// decode the source BC1 block to a plain 4x4 RGBA buffer using the
+					// existing, already battle-tested decoder - unchanged
+					float rgbaBlockFloat[4 * 4 * 4];
+					decodeBC1Block(blockData, rgbaBlockFloat);
+					uint8 rgbaBlock8[4 * 4 * 4];
+					for (sint32 i = 0; i < 16; i++)
+					{
+						rgbaBlock8[i * 4 + 0] = (uint8)(rgbaBlockFloat[i * 4 + 0] * 255.0f);
+						rgbaBlock8[i * 4 + 1] = (uint8)(rgbaBlockFloat[i * 4 + 1] * 255.0f);
+						rgbaBlock8[i * 4 + 2] = (uint8)(rgbaBlockFloat[i * 4 + 2] * 255.0f);
+						rgbaBlock8[i * 4 + 3] = 255;
+					}
+					uint8* outBlock = outputData + (size_t)(by * blockCountX + bx) * 8;
+					LatteETC1Encoder::EncodeBlock4x4RGB(rgbaBlock8, outBlock);
 				}
-				uint8* outBlock = outputData + (size_t)(by * blockCountX + bx) * 8;
-				LatteETC1Encoder::EncodeBlock4x4RGB(rgbaBlock8, outBlock);
 			}
-		}
+		});
 	}
 
 	void decodePixelToRGBA(uint8* blockData, uint8* outputPixel, uint8 blockOffsetX, uint8 blockOffsetY) override
@@ -1780,31 +1800,34 @@ public:
 	void decode(LatteTextureLoaderCtx* textureLoader, uint8* outputData) override
 	{
 		const sint32 blockCountX = getTexelCountX(textureLoader);
-		for (sint32 y = 0; y < textureLoader->height; y += textureLoader->stepY)
+		LatteTextureLoader_ParallelBands(textureLoader, [&](sint32 yBegin, sint32 yEnd)
 		{
-			const sint32 by = y / 4;
-			for (sint32 x = 0; x < textureLoader->width; x += textureLoader->stepX)
+			for (sint32 y = yBegin; y < yEnd; y += textureLoader->stepY)
 			{
-				const sint32 bx = x / 4;
-				uint8* blockData = LatteTextureLoader_GetInput(textureLoader, x, y);
-				float rgbaBlockFloat[4 * 4 * 4];
-				decodeBC2Block_UNORM(blockData, rgbaBlockFloat);
-				uint8 rgbBlock8[4 * 4 * 4];
-				uint8 alphaBlock8[16];
-				for (sint32 i = 0; i < 16; i++)
+				const sint32 by = y / 4;
+				for (sint32 x = 0; x < textureLoader->width; x += textureLoader->stepX)
 				{
-					rgbBlock8[i * 4 + 0] = (uint8)(rgbaBlockFloat[i * 4 + 0] * 255.0f);
-					rgbBlock8[i * 4 + 1] = (uint8)(rgbaBlockFloat[i * 4 + 1] * 255.0f);
-					rgbBlock8[i * 4 + 2] = (uint8)(rgbaBlockFloat[i * 4 + 2] * 255.0f);
-					rgbBlock8[i * 4 + 3] = 255;
-					alphaBlock8[i] = (uint8)(rgbaBlockFloat[i * 4 + 3] * 255.0f);
+					const sint32 bx = x / 4;
+					uint8* blockData = LatteTextureLoader_GetInput(textureLoader, x, y);
+					float rgbaBlockFloat[4 * 4 * 4];
+					decodeBC2Block_UNORM(blockData, rgbaBlockFloat);
+					uint8 rgbBlock8[4 * 4 * 4];
+					uint8 alphaBlock8[16];
+					for (sint32 i = 0; i < 16; i++)
+					{
+						rgbBlock8[i * 4 + 0] = (uint8)(rgbaBlockFloat[i * 4 + 0] * 255.0f);
+						rgbBlock8[i * 4 + 1] = (uint8)(rgbaBlockFloat[i * 4 + 1] * 255.0f);
+						rgbBlock8[i * 4 + 2] = (uint8)(rgbaBlockFloat[i * 4 + 2] * 255.0f);
+						rgbBlock8[i * 4 + 3] = 255;
+						alphaBlock8[i] = (uint8)(rgbaBlockFloat[i * 4 + 3] * 255.0f);
+					}
+					uint8* outBlock = outputData + (size_t)(by * blockCountX + bx) * 16;
+					// alpha (EAC) comes first, then color (ETC2) - per the format's spec layout
+					LatteEACEncoder::EncodeAlphaBlock8bit(alphaBlock8, outBlock);
+					LatteETC1Encoder::EncodeBlock4x4RGB(rgbBlock8, outBlock + 8);
 				}
-				uint8* outBlock = outputData + (size_t)(by * blockCountX + bx) * 16;
-				// alpha (EAC) comes first, then color (ETC2) - per the format's spec layout
-				LatteEACEncoder::EncodeAlphaBlock8bit(alphaBlock8, outBlock);
-				LatteETC1Encoder::EncodeBlock4x4RGB(rgbBlock8, outBlock + 8);
 			}
-		}
+		});
 	}
 
 	void decodePixelToRGBA(uint8* blockData, uint8* outputPixel, uint8 blockOffsetX, uint8 blockOffsetY) override
@@ -2058,30 +2081,33 @@ public:
 	void decode(LatteTextureLoaderCtx* textureLoader, uint8* outputData) override
 	{
 		const sint32 blockCountX = getTexelCountX(textureLoader);
-		for (sint32 y = 0; y < textureLoader->height; y += textureLoader->stepY)
+		LatteTextureLoader_ParallelBands(textureLoader, [&](sint32 yBegin, sint32 yEnd)
 		{
-			const sint32 by = y / 4;
-			for (sint32 x = 0; x < textureLoader->width; x += textureLoader->stepX)
+			for (sint32 y = yBegin; y < yEnd; y += textureLoader->stepY)
 			{
-				const sint32 bx = x / 4;
-				uint8* blockData = LatteTextureLoader_GetInput(textureLoader, x, y);
-				float rgbaBlockFloat[4 * 4 * 4];
-				decodeBC3Block_UNORM(blockData, rgbaBlockFloat);
-				uint8 rgbBlock8[4 * 4 * 4];
-				uint8 alphaBlock8[16];
-				for (sint32 i = 0; i < 16; i++)
+				const sint32 by = y / 4;
+				for (sint32 x = 0; x < textureLoader->width; x += textureLoader->stepX)
 				{
-					rgbBlock8[i * 4 + 0] = (uint8)(rgbaBlockFloat[i * 4 + 0] * 255.0f);
-					rgbBlock8[i * 4 + 1] = (uint8)(rgbaBlockFloat[i * 4 + 1] * 255.0f);
-					rgbBlock8[i * 4 + 2] = (uint8)(rgbaBlockFloat[i * 4 + 2] * 255.0f);
-					rgbBlock8[i * 4 + 3] = 255;
-					alphaBlock8[i] = (uint8)(rgbaBlockFloat[i * 4 + 3] * 255.0f);
+					const sint32 bx = x / 4;
+					uint8* blockData = LatteTextureLoader_GetInput(textureLoader, x, y);
+					float rgbaBlockFloat[4 * 4 * 4];
+					decodeBC3Block_UNORM(blockData, rgbaBlockFloat);
+					uint8 rgbBlock8[4 * 4 * 4];
+					uint8 alphaBlock8[16];
+					for (sint32 i = 0; i < 16; i++)
+					{
+						rgbBlock8[i * 4 + 0] = (uint8)(rgbaBlockFloat[i * 4 + 0] * 255.0f);
+						rgbBlock8[i * 4 + 1] = (uint8)(rgbaBlockFloat[i * 4 + 1] * 255.0f);
+						rgbBlock8[i * 4 + 2] = (uint8)(rgbaBlockFloat[i * 4 + 2] * 255.0f);
+						rgbBlock8[i * 4 + 3] = 255;
+						alphaBlock8[i] = (uint8)(rgbaBlockFloat[i * 4 + 3] * 255.0f);
+					}
+					uint8* outBlock = outputData + (size_t)(by * blockCountX + bx) * 16;
+					LatteEACEncoder::EncodeAlphaBlock8bit(alphaBlock8, outBlock);
+					LatteETC1Encoder::EncodeBlock4x4RGB(rgbBlock8, outBlock + 8);
 				}
-				uint8* outBlock = outputData + (size_t)(by * blockCountX + bx) * 16;
-				LatteEACEncoder::EncodeAlphaBlock8bit(alphaBlock8, outBlock);
-				LatteETC1Encoder::EncodeBlock4x4RGB(rgbBlock8, outBlock + 8);
 			}
-		}
+		});
 	}
 
 	void decodePixelToRGBA(uint8* blockData, uint8* outputPixel, uint8 blockOffsetX, uint8 blockOffsetY) override
@@ -2179,40 +2205,6 @@ public:
 // Transcodes BC4_UNORM (single channel, e.g. height maps/masks) to R11_EAC. Same block
 // "shell" as the EAC alpha encoder above but with 11-bit precision - see
 // LatteTextureETC1Encoder.h's EncodeR11BlockUNORM for the formula.
-// V11.60: divide o laco de decodificacao em faixas de linhas de blocos executadas em ate 4 threads. Os blocos sao independentes
-// (so leitura da entrada e escrita em posicoes distintas da saida). Usado pelos decodificadores BC4/BC5 -> ETC2/EAC, cujo codificador
-// custa varios microssegundos por bloco. bandFn(yBegin, yEnd) processa as linhas [yBegin, yEnd) em passos de stepY.
-template<typename TBandFn>
-inline void LatteTextureLoader_ParallelBands(LatteTextureLoaderCtx* ctx, TBandFn bandFn)
-{
-	const sint32 blocksY = (ctx->height + ctx->stepY - 1) / ctx->stepY;
-	const sint32 blocksX = (ctx->width + ctx->stepX - 1) / ctx->stepX;
-	const uint64 totalBlocks = (uint64)blocksX * (uint64)blocksY;
-	const unsigned hw = std::thread::hardware_concurrency();
-	unsigned numThreads = 1;
-	if (totalBlocks >= 2048 && blocksY >= 8 && hw >= 4)
-		numThreads = std::min<unsigned>(4, hw / 2);
-	if (numThreads <= 1)
-	{
-		bandFn((sint32)0, (sint32)ctx->height);
-		return;
-	}
-	const sint32 rowsPerBand = (sint32)((blocksY + numThreads - 1) / numThreads) * ctx->stepY;
-	std::vector<std::thread> workers;
-	workers.reserve(numThreads - 1);
-	for (unsigned t = 1; t < numThreads; t++)
-	{
-		const sint32 yBegin = (sint32)t * rowsPerBand;
-		if (yBegin >= ctx->height)
-			break;
-		const sint32 yEnd = std::min<sint32>(ctx->height, yBegin + rowsPerBand);
-		workers.emplace_back([&bandFn, yBegin, yEnd]() { bandFn(yBegin, yEnd); });
-	}
-	bandFn((sint32)0, std::min<sint32>(ctx->height, rowsPerBand));
-	for (auto& w : workers)
-		w.join();
-}
-
 class TextureDecoder_BC4_To_ETC2_R11EAC : public TextureDecoder, public SingletonClass<TextureDecoder_BC4_To_ETC2_R11EAC>
 {
 public:
