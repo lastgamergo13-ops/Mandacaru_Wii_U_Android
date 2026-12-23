@@ -478,7 +478,16 @@ void VulkanRenderer::uniformData_updateUniformVars(uint32 shaderStageIndex, Latt
 		{
 			if (shader->uniform.loc_streamoutBufferBase[b] >= 0)
 			{
-				*(uint32*)GET_UNIFORM_DATA_PTR(shader->uniform.loc_streamoutBufferBase[b]) = m_streamoutState.buffer[b].ringBufferOffset;
+				// the vertex shader writes vertex n at base + (gl_VertexIndex + count * gl_InstanceIndex) * stride, while the
+				// console writes the vertices of a draw one after another from the buffer offset, so take out the draw's
+				// first vertex/instance. Geometry shaders index by gl_PrimitiveIDIn and need no correction
+				uint32 skippedBytes = 0;
+				if (shader->shaderType == LatteConst::ShaderType::Vertex)
+				{
+					const uint32 stride = LatteGPUState.contextRegister[mmVGT_STRMOUT_VTX_STRIDE_0 + b * 4] << 2;
+					skippedBytes = (m_streamoutState.baseVertex + m_streamoutState.baseInstance * (uint32)m_streamoutState.verticesPerInstance) * stride;
+				}
+				*(uint32*)GET_UNIFORM_DATA_PTR(shader->uniform.loc_streamoutBufferBase[b]) = m_streamoutState.buffer[b].ringBufferOffset - skippedBytes;
 			}
 		}
 	}
@@ -1467,6 +1476,8 @@ void VulkanRenderer::draw_execute_first(uint32 baseVertex, uint32 baseInstance, 
 
 	// prepare streamout
 	m_streamoutState.verticesPerInstance = count;
+	m_streamoutState.baseVertex = baseVertex;
+	m_streamoutState.baseInstance = baseInstance;
 	LatteStreamout_PrepareDrawcall(count, instanceCount);
 
 	// update uniform vars
@@ -1661,6 +1672,8 @@ void VulkanRenderer::draw_execute_continued(uint32 baseVertex, uint32 baseInstan
 
 	// prepare streamout
 	m_streamoutState.verticesPerInstance = count;
+	m_streamoutState.baseVertex = baseVertex;
+	m_streamoutState.baseInstance = baseInstance;
 	LatteStreamout_PrepareDrawcall(count, instanceCount);
 
 	// update uniform vars

@@ -769,6 +769,8 @@ private:
 			uint32 ringBufferOffset;
 		}buffer[LATTE_NUM_STREAMOUT_BUFFER];
 		sint32 verticesPerInstance;
+		uint32 baseVertex{}; // of the current draw
+		uint32 baseInstance{};
 	}m_streamoutState{};
 
 	struct

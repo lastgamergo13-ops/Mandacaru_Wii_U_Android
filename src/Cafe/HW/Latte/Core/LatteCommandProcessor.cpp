@@ -309,26 +309,32 @@ LatteCMDPtr LatteCP_itStreamoutBufferUpdate(LatteCMDPtr cmd, uint32 nWords)
 	uint32 physicalAddressRead = LatteReadCMD();
 	uint32 ukn3 = LatteReadCMD();
 
+	// updateControl: bit 0 = store the current offset (BUFFER_FILLED_SIZE) to physicalAddressWrite,
+	// bits 1-2 = where the new offset comes from: 0 the fourth word of the packet (GX2 resets with 0, Injustice sends the
+	// position of each mesh in a shared buffer), 1 keep the internal offset, 2 load it from the address in the fourth word
+	// (GX2SetStreamOutContext restoring a context saved by GX2SaveStreamOutContext), 3 no change.
+	// The packet offset and VGT_STRMOUT_BUFFER_OFFSET count DWORDs; the filled size stored to and loaded from memory
+	// counts bytes (titles read it on the CPU to know how much the GPU wrote)
+	const bool storeOffset = (updateControl & 1) != 0;
 	uint32 mode = (updateControl >> 1) & 3;
 	uint32 soIndex = (updateControl >> 8) & 3;
-
-	if (mode == 0)
-	{
-		// reset pointer
-		MPTR virtualAddress = memory_physicalToVirtual(physicalAddressRead);
-		uint32 bufferOffset = 0;
-		LatteGPUState.contextRegister[mmVGT_STRMOUT_BUFFER_OFFSET_0 + 4 * soIndex] = bufferOffset;
-	}
-	else if (mode == 3)
+	uint32& bufferOffsetReg = LatteGPUState.contextRegister[mmVGT_STRMOUT_BUFFER_OFFSET_0 + 4 * soIndex];
+	if (storeOffset || mode == 3) // mode 3 without the store bit is not emitted by GX2, it was treated as a store before
 	{
 		// store current offset to memory
 		MPTR virtualAddress = memory_physicalToVirtual(physicalAddressWrite);
-		uint32 bufferOffset = LatteGPUState.contextRegister[mmVGT_STRMOUT_BUFFER_OFFSET_0 + 4 * soIndex];
-		memory_writeU32(virtualAddress + 0x00, bufferOffset);
+		memory_writeU32(virtualAddress + 0x00, bufferOffsetReg << 2);
 	}
-	else
+	if (mode == 0)
 	{
-		cemu_assert_unimplemented();
+		// offset from the packet
+		bufferOffsetReg = physicalAddressRead;
+	}
+	else if (mode == 2)
+	{
+		// continue where a saved context left off
+		MPTR virtualAddress = memory_physicalToVirtual(physicalAddressRead);
+		bufferOffsetReg = memory_readU32(virtualAddress) >> 2;
 	}
 	return cmd;
 }
