@@ -50,7 +50,11 @@ namespace GX2
 		}
 		else
 		{
-			memset(queryInfo, 0, 0x10); // size maybe GPU7_GC_NUM_RB*2*4 ?
+			memset(queryInfo, 0, 0x20); // 2 RBs * 2 uint64 (start/end)
+			// some games read the raw query buffer without calling GX2QueryGetOcclusionResult (Assassin's Creed III/IV compare
+			// start and end of each RB), so 0==0 read before the GPU finishes means "occluded" and hides terrain and meshes.
+			// Keep pending queries non-zero until LatteQuery_finishGX2Query writes the real result and clears 'OCPU'
+			*(uint64*)(queryInfo->reg + 2) = 1;
 			queryInfo->reg[LATTE_GC_NUM_RB * 4 + 0] = 0;
 			queryInfo->reg[LATTE_GC_NUM_RB * 4 + 1] = _swapEndianU32('OCPU');
 		}
