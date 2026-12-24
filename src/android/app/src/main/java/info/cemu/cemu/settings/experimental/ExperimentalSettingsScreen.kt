@@ -285,6 +285,11 @@ fun ExperimentalSettingsScreen(navigateBack: () -> Unit, goToQualityOfLifeSettin
             label = "Copias de superficie sem recarregar o destino",
             description = "Economiza banda de memoria nas copias que sobrescrevem o destino inteiro. Desligue se aparecer lixo em sombras ou efeitos.",
         )
+        MandacaruToggle(
+            flag = NativeSettings.MandacaruFlag.PROLOGUE_UPLOAD,
+            label = "Experimental: envio de dados sem parar o desenho",
+            description = "Desligado por padrao. Pode aumentar o fps em GPUs Mali e Adreno. Se aparecer geometria piscando, deformada ou faltando, desligue. So no Vulkan. Vale ao abrir o proximo jogo.",
+        )
         SingleSelection(
             label = tr("Depuracao: mostrar alvo bruto (deixe Desligado)"),
             initialChoice = NativeSettings::getMandacaruDebugView,

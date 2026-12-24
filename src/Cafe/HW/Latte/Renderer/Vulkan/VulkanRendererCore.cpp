@@ -1453,6 +1453,30 @@ void VulkanRenderer::draw_beginSequence()
 	}
 }
 
+// every range of the buffer cache the next drawcall reads
+void VulkanRenderer::draw_markBufferCacheUse(const PipelineInfo* pipeline_info)
+{
+	if (!m_usePrologueUpload)
+		return;
+	for (const auto& group : LatteSHRC_GetActiveFetchShader()->bufferGroups)
+	{
+		const uint32 index = group.attributeBufferIndex;
+		const uint32 offset = m_state.currentVertexBinding[index].offset;
+		if (offset == 0xFFFFFFFF)
+			continue; // not bound from the buffer cache
+		// draws of a sequence can read further than the range synced for its first draw, so use at least the whole buffer
+		const uint32 registerSize = LatteGPUState.contextRegister[mmSQ_VTX_ATTRIBUTE_BLOCK_START + index * 7 + 1] + 1;
+		cacheMarkUse(m_vertexUse[index], offset, std::max(m_vertexBindSize[index], registerSize));
+	}
+	for (uint32 stage = 0; stage < VulkanRendererConst::SHADER_STAGE_INDEX_COUNT; stage++)
+	{
+		if (!pipeline_info->dynamicOffsetInfo.hasUniformBuffers[stage])
+			continue;
+		for (auto index : pipeline_info->dynamicOffsetInfo.list_uniformBuffers[stage])
+			cacheMarkUse(m_uniformUse[stage][index], dynamicOffsetInfo.shaderUB[stage].uniformBufferOffset[index], m_uniformBindSize[stage][index]);
+	}
+}
+
 extern bool _transformFeedbackIsActive;
 
 // Streamout writes the vertices of a draw one after another in the order the GPU processes them, for an indexed draw that is
@@ -1689,6 +1713,7 @@ void VulkanRenderer::draw_execute_first(uint32 baseVertex, uint32 baseInstance, 
 		vkCmdBindDescriptorSets(m_state.currentCommandBuffer, VK_PIPELINE_BIND_POINT_GRAPHICS, vkObjPipeline->m_pipelineLayout, 2, 1, &geometryDS->m_vkObjDescriptorSet->descriptorSet, numDynOffsets, dynamicOffsets);
 	}
 	// draw
+	draw_markBufferCacheUse(pipeline_info);
 	if (streamoutDeindex && hostIndexType != INDEX_TYPE::NONE)
 	{
 		CRUMB("Latte draw: vkCmdDraw (streamout)");
@@ -1939,6 +1964,7 @@ void VulkanRenderer::draw_execute_continued(uint32 baseVertex, uint32 baseInstan
 	}
 
 	// draw
+	draw_markBufferCacheUse(pipeline_info);
 	if (hostIndexType != INDEX_TYPE::NONE)
 	{
 		CRUMB("Latte draw: vkCmdDrawIndexed");

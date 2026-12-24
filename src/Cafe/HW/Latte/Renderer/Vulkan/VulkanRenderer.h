@@ -747,6 +747,25 @@ private:
 	std::array<size_t, kCommandBufferPoolSize> m_cmdBufferUniformRingbufIndices {}; // read index in the uniform ringbuffer after the command buffer finishes
 	std::array<VkFence, kCommandBufferPoolSize> m_cmdBufferFences;
 	std::array<VkCommandBuffer, kCommandBufferPoolSize> m_commandBuffers;
+	// prologue: executed right before the command buffer of the same index, in the same submit. Buffer cache uploads to
+	// ranges that nothing recorded so far touches go there, so the active render pass stays open (tile based GPUs pay a
+	// store and a load of all attachments for every interruption)
+	std::array<VkCommandBuffer, kCommandBufferPoolSize> m_prologueCommandBuffers;
+	bool m_prologueBegun = false;
+	bool m_usePrologueUpload = false;
+	static constexpr uint32 kCacheUseBlockShift = 12;
+	std::vector<uint64> m_cacheBlockUse; // per 4 KB of the buffer cache: id of the last command buffer that used it
+	struct CacheUseSlot { uint64 id; uint32 offset; uint32 size; };
+	CacheUseSlot m_vertexUse[Latte::GPU_LIMITS::NUM_VERTEX_BUFFERS]{};
+	CacheUseSlot m_uniformUse[VulkanRendererConst::SHADER_STAGE_INDEX_COUNT][LATTE_NUM_MAX_UNIFORM_BUFFERS]{};
+	uint32 m_uniformBindSize[VulkanRendererConst::SHADER_STAGE_INDEX_COUNT][LATTE_NUM_MAX_UNIFORM_BUFFERS]{};
+	uint32 m_vertexBindSize[Latte::GPU_LIMITS::NUM_VERTEX_BUFFERS]{};
+	uint64 cacheUseId() const { return (uint64)m_numSubmittedCmdBuffers + 1; }
+	void cacheMarkUse(uint32 offset, uint32 size);
+	void cacheMarkUse(CacheUseSlot& slot, uint32 offset, uint32 size);
+	bool cacheIsUnused(uint32 offset, uint32 size) const;
+	void draw_markBufferCacheUse(const PipelineInfo* pipeline_info);
+	void bufferCache_uploadInPrologue(VkBuffer stagingBuffer, uint32 stagingOffset, uint32 size, uint32 bufferOffset);
 	std::array<VkSemaphore, kCommandBufferPoolSize> m_commandBufferSemaphores;
 	// false: submits don't wait on the previous one through a semaphore, every command buffer starts with a full memory
 	// barrier instead (Mali CSF serializes chained binary semaphores, Turnip on KGSL may wait for them on the CPU)

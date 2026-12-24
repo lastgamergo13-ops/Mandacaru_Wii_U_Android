@@ -550,6 +550,7 @@ struct CemuConfig
 	ConfigValue<bool> mandacaru_fix_vs_semantic_hash{ true };   // vertex shaders com outra tabela de entradas (SQ_VTX_SEMANTIC) viram outra variante
 	ConfigValue<bool> mandacaru_mali_no_sem_chain{ true };       // Mali/Turnip: envia os command buffers sem cadeia de semaforos (barreira no inicio de cada um)
 	ConfigValue<bool> mandacaru_copy_discard_load{ true };       // copia de superficie que sobrescreve o destino inteiro nao carrega o conteudo antigo
+	ConfigValue<bool> mandacaru_prologue_upload{ false };        // C2 (experimental): uploads do buffer cache num command buffer de prologo, sem quebrar o render pass
 
 	// graphics
 	ConfigValue<GraphicAPI> graphic_api{ kDefaultGraphicsAPI };

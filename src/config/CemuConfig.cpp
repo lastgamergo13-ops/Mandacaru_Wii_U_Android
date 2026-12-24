@@ -54,6 +54,7 @@ XMLConfigParser CemuConfig::Load(XMLConfigParser& parser)
 	mandacaru_fix_vs_semantic_hash = parser.get("mandacaru_fix_vs_semantic_hash", mandacaru_fix_vs_semantic_hash.GetInitValue());
 	mandacaru_mali_no_sem_chain = parser.get("mandacaru_mali_no_sem_chain", mandacaru_mali_no_sem_chain.GetInitValue());
 	mandacaru_copy_discard_load = parser.get("mandacaru_copy_discard_load", mandacaru_copy_discard_load.GetInitValue());
+	mandacaru_prologue_upload = parser.get("mandacaru_prologue_upload", mandacaru_prologue_upload.GetInitValue());
 	enable_recompiler_aot_cache = parser.get("enable_recompiler_aot_cache_v2", enable_recompiler_aot_cache.GetInitValue());
 	limit_shader_compiler_threads = parser.get("limit_shader_compiler_threads", limit_shader_compiler_threads.GetInitValue());
 	limit_to_half_fps = parser.get("limit_to_half_fps", limit_to_half_fps.GetInitValue());
@@ -402,6 +403,7 @@ XMLConfigParser CemuConfig::Save(XMLConfigParser& parser)
 	config.set("mandacaru_fix_vs_semantic_hash", mandacaru_fix_vs_semantic_hash.GetValue());
 	config.set("mandacaru_mali_no_sem_chain", mandacaru_mali_no_sem_chain.GetValue());
 	config.set("mandacaru_copy_discard_load", mandacaru_copy_discard_load.GetValue());
+	config.set("mandacaru_prologue_upload", mandacaru_prologue_upload.GetValue());
 	config.set("enable_recompiler_aot_cache_v2", enable_recompiler_aot_cache.GetValue());
 	config.set("limit_shader_compiler_threads", limit_shader_compiler_threads.GetValue());
 	config.set("limit_to_half_fps", limit_to_half_fps.GetValue());

@@ -606,6 +606,7 @@ object NativeSettings {
         const val FIX_VS_SEMANTIC_HASH = 25
         const val MALI_NO_SEM_CHAIN = 26
         const val COPY_DISCARD_LOAD = 27
+        const val PROLOGUE_UPLOAD = 28 // desligado por padrao
     }
 
     @JvmStatic
