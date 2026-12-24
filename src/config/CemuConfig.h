@@ -548,6 +548,7 @@ struct CemuConfig
 	ConfigValue<bool> mandacaru_fix_nan_clamp{ true };          // Adreno: MIN/MAX/clamp dos shaders tratam NaN como o Wii U (estadio branco no Watch Dogs)
 	ConfigValue<bool> mandacaru_fix_relwrite_switch{ true };    // Adreno: escrita indexada em registrador vira switch (evita queda do compilador da Qualcomm)
 	ConfigValue<bool> mandacaru_fix_vs_semantic_hash{ true };   // vertex shaders com outra tabela de entradas (SQ_VTX_SEMANTIC) viram outra variante
+	ConfigValue<bool> mandacaru_mali_no_sem_chain{ true };       // Mali/Turnip: envia os command buffers sem cadeia de semaforos (barreira no inicio de cada um)
 
 	// graphics
 	ConfigValue<GraphicAPI> graphic_api{ kDefaultGraphicsAPI };

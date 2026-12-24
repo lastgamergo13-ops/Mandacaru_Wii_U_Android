@@ -604,6 +604,7 @@ object NativeSettings {
         const val FIX_NAN_CLAMP = 23
         const val FIX_RELWRITE_SWITCH = 24
         const val FIX_VS_SEMANTIC_HASH = 25
+        const val MALI_NO_SEM_CHAIN = 26
     }
 
     @JvmStatic

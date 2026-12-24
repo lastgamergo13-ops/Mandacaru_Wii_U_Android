@@ -748,6 +748,10 @@ private:
 	std::array<VkFence, kCommandBufferPoolSize> m_cmdBufferFences;
 	std::array<VkCommandBuffer, kCommandBufferPoolSize> m_commandBuffers;
 	std::array<VkSemaphore, kCommandBufferPoolSize> m_commandBufferSemaphores;
+	// false: submits don't wait on the previous one through a semaphore, every command buffer starts with a full memory
+	// barrier instead (Mali CSF serializes chained binary semaphores, Turnip on KGSL may wait for them on the CPU)
+	bool m_useSemaphoreChain = true;
+	void cmdQueueOrderBarrier(VkCommandBuffer cmd);
 
 	VkSemaphore GetLastSubmittedCmdBufferSemaphore()
 	{

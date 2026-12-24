@@ -265,6 +265,8 @@ void VulkanRenderer::DetermineVendor()
 	// other operand, so a NaN the console drops reaches the framebuffer
 	m_useNanClamp = properties.properties.vendorID == 0x5143 && GetConfig().mandacaru_fix_nan_clamp.GetValue();
 	m_useRelativeWriteSwitch = properties.properties.vendorID == 0x5143 && GetConfig().mandacaru_fix_relwrite_switch.GetValue();
+	m_useSemaphoreChain = !(GetConfig().mandacaru_mali_no_sem_chain.GetValue() && (properties.properties.vendorID == 0x13B5 /* ARM */ || g_vkIsTurnipDriver));
+	cemuLog_log(LogType::Force, "Vulkan: cadeia de semaforos entre submits: {}", m_useSemaphoreChain ? "ligada" : "desligada");
 	std::snprintf(CrashCrumb::g_driverKey, sizeof(CrashCrumb::g_driverKey), "%04x_%08x", (unsigned)properties.properties.vendorID, (unsigned)properties.properties.driverVersion);
 	// Logs do Moto G54 (PowerVR BXM-8-256, Vulkan 1.1.170, vulkan.mtk.so): SIGSEGV dentro do driver em vkCreateGraphicsPipelines,
 	// tanto ao carregar o cache de pipelines quanto em jogo. No modo Auto o OpenGL ES desse aparelho funciona (60 fps em Mario 3D World),
@@ -2389,6 +2391,18 @@ void VulkanRenderer::DrawEmptyFrame(bool mainWindow)
 	SwapBuffers(mainWindow, !mainWindow);
 }
 
+// orders a command buffer after all earlier submits of the queue, the scopes cover everything earlier in submission order
+void VulkanRenderer::cmdQueueOrderBarrier(VkCommandBuffer cmd)
+{
+	if (m_useSemaphoreChain)
+		return;
+	VkMemoryBarrier barrier{};
+	barrier.sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER;
+	barrier.srcAccessMask = VK_ACCESS_MEMORY_WRITE_BIT;
+	barrier.dstAccessMask = VK_ACCESS_MEMORY_READ_BIT | VK_ACCESS_MEMORY_WRITE_BIT;
+	vkCmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, 0, 1, &barrier, 0, nullptr, 0, nullptr);
+}
+
 void VulkanRenderer::InitFirstCommandBuffer()
 {
 	cemu_assert_debug(m_state.currentCommandBuffer == nullptr);
@@ -2403,6 +2417,7 @@ void VulkanRenderer::InitFirstCommandBuffer()
 	beginInfo.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
 	CRUMB("VulkanRenderer: vkBeginCommandBuffer");
 	vkBeginCommandBuffer(m_state.currentCommandBuffer, &beginInfo);
+	cmdQueueOrderBarrier(m_state.currentCommandBuffer);
 
 	vkCmdSetViewport(m_state.currentCommandBuffer, 0, 1, &m_state.currentViewport);
 	vkCmdSetScissor(m_state.currentCommandBuffer, 0, 1, &m_state.currentScissorRect);
@@ -2479,7 +2494,13 @@ void VulkanRenderer::SubmitCommandBuffer(VkSemaphore signalSemaphore, VkSemaphor
 
 	// signal current command buffer semaphore
 	VkSemaphore signalSemArray[2];
-	if (signalSemaphore != VK_NULL_HANDLE)
+	if (!m_useSemaphoreChain)
+	{
+		// nothing would wait on the per command buffer semaphore, so it must not be signaled
+		submitInfo.signalSemaphoreCount = signalSemaphore != VK_NULL_HANDLE ? 1 : 0;
+		submitInfo.pSignalSemaphores = &signalSemaphore;
+	}
+	else if (signalSemaphore != VK_NULL_HANDLE)
 	{
 		submitInfo.signalSemaphoreCount = 2;
 		signalSemArray[0] = m_commandBufferSemaphores[m_commandBufferIndex]; // signal current
@@ -2497,7 +2518,7 @@ void VulkanRenderer::SubmitCommandBuffer(VkSemaphore signalSemaphore, VkSemaphor
 	const VkPipelineStageFlags semWaitStageMask[2] = { VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT };
 	VkSemaphore waitSemArray[2];
 	submitInfo.waitSemaphoreCount = 0;
-	if (m_numSubmittedCmdBuffers > 0)
+	if (m_useSemaphoreChain && m_numSubmittedCmdBuffers > 0)
 		waitSemArray[submitInfo.waitSemaphoreCount++] = prevSem; // wait on semaphore from previous submit
 	if (waitSemaphore != VK_NULL_HANDLE)
 		waitSemArray[submitInfo.waitSemaphoreCount++] = waitSemaphore;
@@ -2564,6 +2585,7 @@ void VulkanRenderer::SubmitCommandBuffer(VkSemaphore signalSemaphore, VkSemaphor
 	beginInfo.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
 	CRUMB("VulkanRenderer: vkBeginCommandBuffer");
 	vkBeginCommandBuffer(m_state.currentCommandBuffer, &beginInfo);
+	cmdQueueOrderBarrier(m_state.currentCommandBuffer);
 
 	// make sure some states are set for this command buffer
 	vkCmdSetViewport(m_state.currentCommandBuffer, 0, 1, &m_state.currentViewport);

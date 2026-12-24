@@ -943,6 +943,7 @@ static ConfigValue<bool>* MandacaruFlagByIndex(jint index)
 	case 23: return &c.mandacaru_fix_nan_clamp;
 	case 24: return &c.mandacaru_fix_relwrite_switch;
 	case 25: return &c.mandacaru_fix_vs_semantic_hash;
+	case 26: return &c.mandacaru_mali_no_sem_chain;
 	default: return nullptr;
 	}
 }

@@ -275,6 +275,11 @@ fun ExperimentalSettingsScreen(navigateBack: () -> Unit, goToQualityOfLifeSettin
             label = "Shaders: separar por entradas do vertice",
             description = "Evita reaproveitar um vertex shader compilado para outra ordem de entradas (graficos deformados). Alguns shaders sao compilados de novo uma vez. Vale ao abrir o proximo jogo.",
         )
+        MandacaruToggle(
+            flag = NativeSettings.MandacaruFlag.MALI_NO_SEM_CHAIN,
+            label = "Mali/Turnip: envio sem cadeia de semaforos",
+            description = "So age em GPU Mali ou driver Turnip. Reduz a espera no envio de comandos para a GPU. Desligue se aparecer imagem piscando ou travamento. Vale ao abrir o proximo jogo.",
+        )
         SingleSelection(
             label = tr("Depuracao: mostrar alvo bruto (deixe Desligado)"),
             initialChoice = NativeSettings::getMandacaruDebugView,
