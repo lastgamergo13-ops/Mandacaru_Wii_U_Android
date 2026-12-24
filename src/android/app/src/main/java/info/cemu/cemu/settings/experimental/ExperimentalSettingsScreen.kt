@@ -280,6 +280,11 @@ fun ExperimentalSettingsScreen(navigateBack: () -> Unit, goToQualityOfLifeSettin
             label = "Mali/Turnip: envio sem cadeia de semaforos",
             description = "So age em GPU Mali ou driver Turnip. Reduz a espera no envio de comandos para a GPU. Desligue se aparecer imagem piscando ou travamento. Vale ao abrir o proximo jogo.",
         )
+        MandacaruToggle(
+            flag = NativeSettings.MandacaruFlag.COPY_DISCARD_LOAD,
+            label = "Copias de superficie sem recarregar o destino",
+            description = "Economiza banda de memoria nas copias que sobrescrevem o destino inteiro. Desligue se aparecer lixo em sombras ou efeitos.",
+        )
         SingleSelection(
             label = tr("Depuracao: mostrar alvo bruto (deixe Desligado)"),
             initialChoice = NativeSettings::getMandacaruDebugView,

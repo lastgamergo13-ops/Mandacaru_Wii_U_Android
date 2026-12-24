@@ -1,4 +1,5 @@
 #include "Cafe/HW/Latte/Renderer/Vulkan/VulkanRenderer.h"
+#include "config/CemuConfig.h"
 #include "Cafe/HW/Latte/Renderer/Vulkan/VulkanAPI.h"
 
 struct CopyShaderPushConstantData_t
@@ -115,6 +116,7 @@ struct CopySurfacePipelineInfo
 
 struct VkCopySurfaceState_t
 {
+	bool discardLoad{ false }; // the render pass does not load the old destination contents
 	LatteTextureVk* sourceTexture;
 	sint32 srcMip;
 	sint32 srcSlice;
@@ -137,6 +139,8 @@ uint64 VulkanRenderer::copySurface_getPipelineStateHash(VkCopySurfaceState_t& st
 	h += state.sourceTexture->isDepth ? 0x1111ull : 0;
 	h = std::rotr<uint64>(h, 7);
 	h += state.destinationTexture->isDepth ? 0x1112ull : 0;
+	h = std::rotr<uint64>(h, 7);
+	h += state.discardLoad ? 0x1113ull : 0;
 	h = std::rotr<uint64>(h, 7);
 
 	return h;
@@ -238,7 +242,7 @@ VKRObjectRenderPass* VulkanRenderer::copySurface_createRenderpass(VkCopySurfaceS
 		attachmentInfo.colorAttachment[0].format = state.destinationTexture->GetFormat();
 	}
 
-	VKRObjectRenderPass* vkObjRenderPass = new VKRObjectRenderPass(attachmentInfo, 1);
+	VKRObjectRenderPass* vkObjRenderPass = new VKRObjectRenderPass(attachmentInfo, 1, state.discardLoad);
 
 	return vkObjRenderPass;
 }
@@ -607,6 +611,16 @@ void VulkanRenderer::surfaceCopy_viaDrawcall(LatteTextureVk* srcTextureVk, sint3
 	copySurfaceState.dstMip = texDstMip;
 	copySurfaceState.width = effectiveCopyWidth;
 	copySurfaceState.height = effectiveCopyHeight;
+
+	// the old contents of the destination don't need to be loaded if the draw overwrites all of it: full size, and for
+	// color only single channel formats, because the copy shader writes the R channel only (write mask)
+	sint32 fullWidth, fullHeight;
+	dstTextureVk->GetEffectiveSize(fullWidth, fullHeight, texDstMip);
+	const VkFormat dstFormat = dstTextureVk->GetFormat();
+	const bool writesAllChannels = dstTextureVk->isDepth || dstFormat == VK_FORMAT_R32_SFLOAT || dstFormat == VK_FORMAT_R16_SFLOAT ||
+		dstFormat == VK_FORMAT_R16_UNORM || dstFormat == VK_FORMAT_R8_UNORM;
+	copySurfaceState.discardLoad = writesAllChannels && effectiveCopyWidth >= fullWidth && effectiveCopyHeight >= fullHeight &&
+		GetConfig().mandacaru_copy_discard_load.GetValue();
 
 	CopySurfacePipelineInfo* copySurfacePipelineInfo = copySurface_getOrCreateGraphicsPipeline(copySurfaceState);
 
