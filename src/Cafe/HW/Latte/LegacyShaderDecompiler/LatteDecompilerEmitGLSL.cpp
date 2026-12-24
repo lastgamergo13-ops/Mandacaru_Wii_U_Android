@@ -1,4 +1,5 @@
 #include "Cafe/HW/Latte/Core/LatteConst.h"
+#include "config/CemuConfig.h"
 #include "Cafe/HW/Latte/Core/LatteShaderAssembly.h"
 #include "Cafe/HW/Latte/ISA/RegDefines.h"
 #include "Cafe/OS/libs/gx2/GX2.h" // todo - remove dependency
@@ -452,7 +453,7 @@ private:
 // its code does not depend on the bound pixel shader (LatteSHRC_UpdateVSBaseHash leaves the PS input table out of its hash)
 static bool _vsParamExportsUnused(LatteDecompilerShaderContext* shaderContext)
 {
-	return shaderContext->shaderType == LatteConst::ShaderType::Vertex && !shaderContext->options->usesGeometryShader &&
+	return GetConfig().mandacaru_streamout_new.GetValue() && shaderContext->shaderType == LatteConst::ShaderType::Vertex && !shaderContext->options->usesGeometryShader &&
 		g_renderer->GetType() == RendererAPI::Vulkan && shaderContext->contextRegistersNew->IsRasterizerDiscarded() &&
 		shaderContext->contextRegistersNew->VGT_PRIMITIVE_TYPE.get_PRIMITIVE_MODE() != Latte::LATTE_VGT_PRIMITIVE_TYPE::E_PRIMITIVE_TYPE::RECTS;
 }
@@ -3760,7 +3761,7 @@ void LatteDecompiler_emitClauseCode(LatteDecompilerShaderContext* shaderContext,
 		// if pixel is disabled, then skip loop
 		src->add("{" _CRLF);
 		src->addFmt("bool loopActive = {};" _CRLF, _getActiveMaskCVarName(shaderContext, cfInstruction->activeStackDepth + 1));
-		if (g_renderer->GetType() == RendererAPI::Vulkan)
+		if (g_renderer->UseLoopLimit())
 		{
 			// the hardware runs the loop for the trip count of its loop constant; shaders compiled from HLSL for-loops
 			// have no LOOP_BREAK at all and would never leave a plain while

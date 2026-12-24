@@ -105,6 +105,7 @@ public:
 	bool UseNanClamp() const { return m_useNanClamp; }
 	// indexed GPR writes as a switch over the registers in use instead of one dynamically indexed GPR array
 	bool UseRelativeWriteSwitch() const { return m_useRelativeWriteSwitch; }
+	bool UseLoopLimit() const { return m_useLoopLimit; }
 	virtual bool UseTFViaSSBO() const { return false; }
 	virtual void AppendOverlayDebugInfo() = 0;
 
@@ -193,6 +194,7 @@ protected:
 	GfxVendor m_vendor = GfxVendor::Generic;
 	bool m_useNanClamp = false; // set once, when the renderer is created
 	bool m_useRelativeWriteSwitch = false;
+	bool m_useLoopLimit = false;
 
 	static uint8 SRGBComponentToRGB(uint8 ci);
 	static uint8 RGBComponentToSRGB(uint8 cli);

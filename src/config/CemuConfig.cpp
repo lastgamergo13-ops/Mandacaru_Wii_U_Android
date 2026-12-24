@@ -56,6 +56,13 @@ XMLConfigParser CemuConfig::Load(XMLConfigParser& parser)
 	mandacaru_copy_discard_load = parser.get("mandacaru_copy_discard_load", mandacaru_copy_discard_load.GetInitValue());
 	mandacaru_prologue_upload = parser.get("mandacaru_prologue_upload", mandacaru_prologue_upload.GetInitValue());
 	mandacaru_prologue_copy = parser.get("mandacaru_prologue_copy", mandacaru_prologue_copy.GetInitValue());
+	mandacaru_loop_limit = parser.get("mandacaru_loop_limit", mandacaru_loop_limit.GetInitValue());
+	mandacaru_streamout_new = parser.get("mandacaru_streamout_new", mandacaru_streamout_new.GetInitValue());
+	mandacaru_rects_no_cull = parser.get("mandacaru_rects_no_cull", mandacaru_rects_no_cull.GetInitValue());
+	mandacaru_occlusion_cpu_visible = parser.get("mandacaru_occlusion_cpu_visible", mandacaru_occlusion_cpu_visible.GetInitValue());
+	mandacaru_precompile_from_cache = parser.get("mandacaru_precompile_from_cache", mandacaru_precompile_from_cache.GetInitValue());
+	mandacaru_turnip_sysmem = parser.get("mandacaru_turnip_sysmem", mandacaru_turnip_sysmem.GetInitValue());
+	mandacaru_turnip_pass_barrier = parser.get("mandacaru_turnip_pass_barrier", mandacaru_turnip_pass_barrier.GetInitValue());
 	enable_recompiler_aot_cache = parser.get("enable_recompiler_aot_cache_v2", enable_recompiler_aot_cache.GetInitValue());
 	limit_shader_compiler_threads = parser.get("limit_shader_compiler_threads", limit_shader_compiler_threads.GetInitValue());
 	limit_to_half_fps = parser.get("limit_to_half_fps", limit_to_half_fps.GetInitValue());
@@ -406,6 +413,13 @@ XMLConfigParser CemuConfig::Save(XMLConfigParser& parser)
 	config.set("mandacaru_copy_discard_load", mandacaru_copy_discard_load.GetValue());
 	config.set("mandacaru_prologue_upload", mandacaru_prologue_upload.GetValue());
 	config.set("mandacaru_prologue_copy", mandacaru_prologue_copy.GetValue());
+	config.set("mandacaru_loop_limit", mandacaru_loop_limit.GetValue());
+	config.set("mandacaru_streamout_new", mandacaru_streamout_new.GetValue());
+	config.set("mandacaru_rects_no_cull", mandacaru_rects_no_cull.GetValue());
+	config.set("mandacaru_occlusion_cpu_visible", mandacaru_occlusion_cpu_visible.GetValue());
+	config.set("mandacaru_precompile_from_cache", mandacaru_precompile_from_cache.GetValue());
+	config.set("mandacaru_turnip_sysmem", mandacaru_turnip_sysmem.GetValue());
+	config.set("mandacaru_turnip_pass_barrier", mandacaru_turnip_pass_barrier.GetValue());
 	config.set("enable_recompiler_aot_cache_v2", enable_recompiler_aot_cache.GetValue());
 	config.set("limit_shader_compiler_threads", limit_shader_compiler_threads.GetValue());
 	config.set("limit_to_half_fps", limit_to_half_fps.GetValue());

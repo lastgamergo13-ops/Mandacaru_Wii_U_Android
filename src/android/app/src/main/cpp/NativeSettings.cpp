@@ -947,6 +947,13 @@ static ConfigValue<bool>* MandacaruFlagByIndex(jint index)
 	case 27: return &c.mandacaru_copy_discard_load;
 	case 28: return &c.mandacaru_prologue_upload;
 	case 29: return &c.mandacaru_prologue_copy;
+	case 30: return &c.mandacaru_loop_limit;
+	case 31: return &c.mandacaru_streamout_new;
+	case 32: return &c.mandacaru_rects_no_cull;
+	case 33: return &c.mandacaru_occlusion_cpu_visible;
+	case 34: return &c.mandacaru_precompile_from_cache;
+	case 35: return &c.mandacaru_turnip_sysmem;
+	case 36: return &c.mandacaru_turnip_pass_barrier;
 	default: return nullptr;
 	}
 }

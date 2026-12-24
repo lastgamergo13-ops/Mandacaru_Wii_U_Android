@@ -482,7 +482,7 @@ void VulkanRenderer::uniformData_updateUniformVars(uint32 shaderStageIndex, Latt
 				// console writes the vertices of a draw one after another from the buffer offset, so take out the draw's
 				// first vertex/instance. Geometry shaders index by gl_PrimitiveIDIn and need no correction
 				uint32 skippedBytes = 0;
-				if (shader->shaderType == LatteConst::ShaderType::Vertex)
+				if (GetConfig().mandacaru_streamout_new.GetValue() && shader->shaderType == LatteConst::ShaderType::Vertex)
 				{
 					const uint32 stride = LatteGPUState.contextRegister[mmVGT_STRMOUT_VTX_STRIDE_0 + b * 4] << 2;
 					skippedBytes = (m_streamoutState.baseVertex + m_streamoutState.baseInstance * (uint32)m_streamoutState.verticesPerInstance) * stride;
@@ -1359,6 +1359,17 @@ void VulkanRenderer::draw_endRenderPass()
 		vkCmdEndRenderingKHR(m_state.currentCommandBuffer);
 	else
 		vkCmdEndRenderPass(m_state.currentCommandBuffer);
+	if (m_turnipPassBarrier)
+	{
+		// some reads of the attachments get no barrier from the flush index tracking, other drivers hide that
+		VkMemoryBarrier barrier{};
+		barrier.sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER;
+		barrier.srcAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT | VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT;
+		barrier.dstAccessMask = VK_ACCESS_MEMORY_READ_BIT | VK_ACCESS_MEMORY_WRITE_BIT;
+		vkCmdPipelineBarrier(m_state.currentCommandBuffer,
+			VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT | VK_PIPELINE_STAGE_EARLY_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_LATE_FRAGMENT_TESTS_BIT,
+			VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, 0, 1, &barrier, 0, nullptr, 0, nullptr);
+	}
 	sync_RenderPassStoreTextures(m_state.activeRenderpassFBO);
 	m_state.activeRenderpassFBO = nullptr;
 }
@@ -1504,7 +1515,7 @@ extern bool _transformFeedbackIsActive;
 // order into a temporary buffer and drawn without indices
 bool VulkanRenderer::draw_streamoutWantsDeindex(Latte::LATTE_VGT_DMA_INDEX_TYPE::E_INDEX_TYPE indexType) const
 {
-	if (!_transformFeedbackIsActive || m_useHostMemoryForCache)
+	if (!_transformFeedbackIsActive || m_useHostMemoryForCache || !GetConfig().mandacaru_streamout_new.GetValue())
 		return false;
 	if (indexType == Latte::LATTE_VGT_DMA_INDEX_TYPE::E_INDEX_TYPE::AUTO)
 		return false;

@@ -531,7 +531,7 @@ void LatteSHRC_UpdateVSBaseHash(uint8* vertexShaderPtr, uint32 vertexShaderSize,
 	// a vertex shader whose primitives are discarded exports no parameters (see _vsParamExportsUnused), so the PS inputs
 	// don't matter and one compiled shader serves every bound pixel shader. Vulkan only
 	uint64 psImportKey = _activePSImportTable.key;
-	if (!usesGeometryShader && g_renderer->GetType() == RendererAPI::Vulkan && LatteGPUState.contextNew.IsRasterizerDiscarded() &&
+	if (GetConfig().mandacaru_streamout_new.GetValue() && !usesGeometryShader && g_renderer->GetType() == RendererAPI::Vulkan && LatteGPUState.contextNew.IsRasterizerDiscarded() &&
 		LatteGPUState.contextNew.VGT_PRIMITIVE_TYPE.get_PRIMITIVE_MODE() != Latte::LATTE_VGT_PRIMITIVE_TYPE::E_PRIMITIVE_TYPE::RECTS)
 		psImportKey = 0x5D15CA4D0000ULL;
 	uint64 vsHash = vsHash1 + vsHash2 + fetchShader->key + psImportKey + (usesGeometryShader ? 0x1111ULL : 0ULL);

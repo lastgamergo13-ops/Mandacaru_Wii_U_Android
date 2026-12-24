@@ -556,7 +556,7 @@ namespace LatteDecompiler
 	void _initHasUniformVarBlock(LatteDecompilerShaderContext* decompilerContext)
 	{
 		decompilerContext->hasUniformVarBlock = false;
-		if (decompilerContext->analyzer.hasLoops && g_renderer->GetType() == RendererAPI::Vulkan)
+		if (decompilerContext->analyzer.hasLoops && g_renderer->UseLoopLimit())
 			decompilerContext->hasUniformVarBlock = true; // uf_loopCount
 		if (decompilerContext->shader->uniformMode == LATTE_DECOMPILER_UNIFORM_MODE_REMAPPED)
 			decompilerContext->hasUniformVarBlock = true;

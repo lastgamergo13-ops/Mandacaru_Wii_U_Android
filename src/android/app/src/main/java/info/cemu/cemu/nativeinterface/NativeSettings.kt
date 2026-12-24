@@ -608,6 +608,13 @@ object NativeSettings {
         const val COPY_DISCARD_LOAD = 27
         const val PROLOGUE_UPLOAD = 28 // desligado por padrao
         const val PROLOGUE_COPY = 29 // desligado por padrao
+        const val LOOP_LIMIT = 30
+        const val STREAMOUT_NEW = 31
+        const val RECTS_NO_CULL = 32
+        const val OCCLUSION_CPU = 33
+        const val PRECOMPILE_FIX = 34
+        const val TURNIP_SYSMEM = 35
+        const val TURNIP_PASS_BARRIER = 36
     }
 
     @JvmStatic

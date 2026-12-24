@@ -295,6 +295,41 @@ fun ExperimentalSettingsScreen(navigateBack: () -> Unit, goToQualityOfLifeSettin
             label = "Experimental: copia de textura sem parar o desenho",
             description = "Desligado por padrao. Se aparecer textura, sombra ou reflexo errado ou atrasado, desligue. So no Vulkan. Vale ao abrir o proximo jogo.",
         )
+        MandacaruToggle(
+            flag = NativeSettings.MandacaruFlag.LOOP_LIMIT,
+            label = "Teste: limite de repeticoes nos shaders",
+            description = "Ligado por padrao; desligar volta ao comportamento antigo. Usa o numero de repeticoes que o jogo envia para a GPU. Vale ao abrir o proximo jogo.",
+        )
+        MandacaruToggle(
+            flag = NativeSettings.MandacaruFlag.STREAMOUT_NEW,
+            label = "Teste: streamout novo",
+            description = "Ligado por padrao; desligar volta ao comportamento antigo. Posicoes, ordem dos indices e reuso de shaders do streamout. Usado por personagens e visibilidade no Watch Dogs. Vale ao abrir o proximo jogo.",
+        )
+        MandacaruToggle(
+            flag = NativeSettings.MandacaruFlag.RECTS_NO_CULL,
+            label = "Teste: nao descartar retangulos de tela",
+            description = "Ligado por padrao; desligar volta ao comportamento antigo. Efeitos de tela inteira deixam de ser descartados pelo culling. Vale ao abrir o proximo jogo.",
+        )
+        MandacaruToggle(
+            flag = NativeSettings.MandacaruFlag.OCCLUSION_CPU,
+            label = "Teste: visibilidade pendente conta como visivel",
+            description = "Ligado por padrao; desligar volta ao comportamento antigo. Enquanto a GPU nao responde, o jogo considera o objeto visivel. Vale ao abrir o proximo jogo.",
+        )
+        MandacaruToggle(
+            flag = NativeSettings.MandacaruFlag.PRECOMPILE_FIX,
+            label = "Teste: pre-carga de pipelines pelo cache",
+            description = "Ligado por padrao; desligar volta ao comportamento antigo. Monta os pipelines da pre-carga com o estado salvo no cache. Vale ao abrir o proximo jogo.",
+        )
+        MandacaruToggle(
+            flag = NativeSettings.MandacaruFlag.TURNIP_SYSMEM,
+            label = "Turnip: renderizar sem blocos (sysmem)",
+            description = "So com driver Turnip. Pode corrigir cores aleatorias e partes faltando. Vale depois de fechar o app por completo.",
+        )
+        MandacaruToggle(
+            flag = NativeSettings.MandacaruFlag.TURNIP_PASS_BARRIER,
+            label = "Turnip: barreira no fim de cada passe",
+            description = "So com driver Turnip. Garante que o que foi desenhado esteja pronto antes de ser lido. Vale ao abrir o proximo jogo.",
+        )
         SingleSelection(
             label = tr("Depuracao: mostrar alvo bruto (deixe Desligado)"),
             initialChoice = NativeSettings::getMandacaruDebugView,

@@ -552,6 +552,13 @@ struct CemuConfig
 	ConfigValue<bool> mandacaru_copy_discard_load{ true };       // copia de superficie que sobrescreve o destino inteiro nao carrega o conteudo antigo
 	ConfigValue<bool> mandacaru_prologue_upload{ false };        // C2 (experimental): uploads do buffer cache num command buffer de prologo, sem quebrar o render pass
 	ConfigValue<bool> mandacaru_prologue_copy{ false };          // C2 (experimental): copias entre texturas ainda nao usadas no lote vao para o prologo
+	ConfigValue<bool> mandacaru_loop_limit{ true };
+	ConfigValue<bool> mandacaru_streamout_new{ true };
+	ConfigValue<bool> mandacaru_rects_no_cull{ true };
+	ConfigValue<bool> mandacaru_occlusion_cpu_visible{ true };
+	ConfigValue<bool> mandacaru_precompile_from_cache{ true };
+	ConfigValue<bool> mandacaru_turnip_sysmem{ true };           // Turnip: renderiza direto na memoria do sistema (TU_DEBUG=sysmem), sem blocos
+	ConfigValue<bool> mandacaru_turnip_pass_barrier{ true };     // Turnip: barreira de memoria no fim de cada render pass
 
 	// graphics
 	ConfigValue<GraphicAPI> graphic_api{ kDefaultGraphicsAPI };

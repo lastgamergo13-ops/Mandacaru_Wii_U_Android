@@ -60,7 +60,7 @@ RendererShaderVk* rectsEmulationGS_generate(LatteDecompilerShader* vertexShader,
 	// reflects whatever the GPU state is at that moment
 	LatteShaderPSInputTable psInputTableLocal{};
 	LatteShader_CreatePSInputTable(&psInputTableLocal, latteRegister.GetRawView());
-	LatteShaderPSInputTable* psInputTable = &psInputTableLocal;
+	LatteShaderPSInputTable* psInputTable = GetConfig().mandacaru_precompile_from_cache.GetValue() ? &psInputTableLocal : LatteSHRC_GetPSInputTable();
 
 	// layout
 	gsSrc.append("layout(triangles) in;\r\n");
@@ -410,7 +410,7 @@ bool PipelineCompiler::InitShaderStages(VulkanRenderer* vkRenderer, RendererShad
 	else if (m_rectEmulationGS)
 		shaderStages.emplace_back(vkRenderer->CreatePipelineShaderStageCreateInfo(VK_SHADER_STAGE_GEOMETRY_BIT, m_rectEmulationGS->GetShaderModule(), "main"));
 
-	if (vkPixelShader && rasterizer.rasterizerDiscardEnable == VK_FALSE) // the vertex shader may export nothing then
+	if (vkPixelShader && (rasterizer.rasterizerDiscardEnable == VK_FALSE || !GetConfig().mandacaru_streamout_new.GetValue())) // the vertex shader may export nothing then
 		shaderStages.emplace_back(vkRenderer->CreatePipelineShaderStageCreateInfo(VK_SHADER_STAGE_FRAGMENT_BIT, vkPixelShader->GetShaderModule(), "main"));
 
 	return true;
@@ -563,15 +563,16 @@ void PipelineCompiler::InitViewportState()
 
 void PipelineCompiler::InitRasterizerState(const LatteContextRegister& latteRegister, VulkanRenderer* vkRenderer, bool isPrimitiveRect, bool& usesDepthBias)
 {
+	const LatteContextRegister& regs = GetConfig().mandacaru_precompile_from_cache.GetValue() ? latteRegister : LatteGPUState.contextNew;
 	// polygon control
-	const auto& polygonControlReg = latteRegister.PA_SU_SC_MODE_CNTL;
+	const auto& polygonControlReg = regs.PA_SU_SC_MODE_CNTL;
 	const auto frontFace = polygonControlReg.get_FRONT_FACE();
 	uint32 cullFront = polygonControlReg.get_CULL_FRONT();
 	uint32 cullBack = polygonControlReg.get_CULL_BACK();
 	uint32 polyOffsetFrontEnable = polygonControlReg.get_OFFSET_FRONT_ENABLED();
 
-	cemu_assert_debug(latteRegister.PA_CL_CLIP_CNTL.get_ZCLIP_NEAR_DISABLE() == latteRegister.PA_CL_CLIP_CNTL.get_ZCLIP_FAR_DISABLE()); // near or far clipping can be disabled individually
-	bool zClipEnable = latteRegister.PA_CL_CLIP_CNTL.get_ZCLIP_FAR_DISABLE() == false;
+	cemu_assert_debug(regs.PA_CL_CLIP_CNTL.get_ZCLIP_NEAR_DISABLE() == regs.PA_CL_CLIP_CNTL.get_ZCLIP_FAR_DISABLE()); // near or far clipping can be disabled individually
+	bool zClipEnable = regs.PA_CL_CLIP_CNTL.get_ZCLIP_FAR_DISABLE() == false;
 
 	// z-clipping
 	rasterizerExt.sType = VK_STRUCTURE_TYPE_PIPELINE_RASTERIZATION_DEPTH_CLIP_STATE_CREATE_INFO_EXT;
@@ -579,10 +580,10 @@ void PipelineCompiler::InitRasterizerState(const LatteContextRegister& latteRegi
 	rasterizerExt.flags = 0;
 
 	rasterizer.sType = VK_STRUCTURE_TYPE_PIPELINE_RASTERIZATION_STATE_CREATE_INFO;
-	rasterizer.rasterizerDiscardEnable = latteRegister.PA_CL_CLIP_CNTL.get_DX_RASTERIZATION_KILL();
+	rasterizer.rasterizerDiscardEnable = regs.PA_CL_CLIP_CNTL.get_DX_RASTERIZATION_KILL();
 	rasterizer.pNext = VulkanRenderer::GetInstance()->m_featureControl.deviceExtensions.depth_clip_enable ? &rasterizerExt : nullptr;
 	// GX2SetSpecialState(0, true) workaround
-	if (!latteRegister.PA_CL_VTE_CNTL.get_VPORT_X_OFFSET_ENA())
+	if (!regs.PA_CL_VTE_CNTL.get_VPORT_X_OFFSET_ENA())
 		rasterizer.rasterizerDiscardEnable = false;
 
 	rasterizer.polygonMode = VK_POLYGON_MODE_FILL;
@@ -609,7 +610,14 @@ void PipelineCompiler::InitRasterizerState(const LatteContextRegister& latteRegi
 	// keeps the game's order, so culling one face could drop any rect. Rects are screen aligned passes (copies, resolves,
 	// fullscreen effects) and games leave the cull bits of the surrounding geometry set (Watch Dogs draws its final upscale
 	// and FXAA rects with CULL_BACK and a clockwise front face). Only culling both faces (draw nothing) still applies
-	if (isPrimitiveRect && !(cullFront && cullBack))
+	if (isPrimitiveRect && !GetConfig().mandacaru_rects_no_cull.GetValue())
+	{
+		if (frontFace == Latte::LATTE_PA_SU_SC_MODE_CNTL::E_FRONTFACE::CW)
+			cullFront = cullBack;
+		else
+			cullBack = cullFront;
+	}
+	else if (isPrimitiveRect && !(cullFront && cullBack))
 	{
 		cullFront = 0;
 		cullBack = 0;
@@ -785,10 +793,11 @@ void PipelineCompiler::InitDescriptorSetLayouts(VulkanRenderer* vkRenderer, Pipe
 
 void PipelineCompiler::InitDepthStencilState(const LatteContextRegister& latteRegister)
 {
+	const LatteContextRegister& regs = GetConfig().mandacaru_precompile_from_cache.GetValue() ? latteRegister : LatteGPUState.contextNew;
 	// get depth control parameters
-	bool depthEnable = latteRegister.DB_DEPTH_CONTROL.get_Z_ENABLE();
-	auto depthFunc = latteRegister.DB_DEPTH_CONTROL.get_Z_FUNC();
-	bool depthWriteEnable = latteRegister.DB_DEPTH_CONTROL.get_Z_WRITE_ENABLE();
+	bool depthEnable = regs.DB_DEPTH_CONTROL.get_Z_ENABLE();
+	auto depthFunc = regs.DB_DEPTH_CONTROL.get_Z_FUNC();
+	bool depthWriteEnable = regs.DB_DEPTH_CONTROL.get_Z_WRITE_ENABLE();
 
 	// setup VkPipelineDepthStencilStateCreateInfo
 	depthStencilState.sType = VK_STRUCTURE_TYPE_PIPELINE_DEPTH_STENCIL_STATE_CREATE_INFO;
@@ -814,23 +823,23 @@ void PipelineCompiler::InitDepthStencilState(const LatteContextRegister& latteRe
 	depthStencilState.maxDepthBounds = 1.0f;
 
 	// get stencil control parameters
-	bool stencilEnable = latteRegister.DB_DEPTH_CONTROL.get_STENCIL_ENABLE();
-	bool backStencilEnable = latteRegister.DB_DEPTH_CONTROL.get_BACK_STENCIL_ENABLE();
-	auto frontStencilFunc = latteRegister.DB_DEPTH_CONTROL.get_STENCIL_FUNC_F();
-	auto frontStencilZPass = latteRegister.DB_DEPTH_CONTROL.get_STENCIL_ZPASS_F();
-	auto frontStencilZFail = latteRegister.DB_DEPTH_CONTROL.get_STENCIL_ZFAIL_F();
-	auto frontStencilFail = latteRegister.DB_DEPTH_CONTROL.get_STENCIL_FAIL_F();
-	auto backStencilFunc = latteRegister.DB_DEPTH_CONTROL.get_STENCIL_FUNC_B();
-	auto backStencilZPass = latteRegister.DB_DEPTH_CONTROL.get_STENCIL_ZPASS_B();
-	auto backStencilZFail = latteRegister.DB_DEPTH_CONTROL.get_STENCIL_ZFAIL_B();
-	auto backStencilFail = latteRegister.DB_DEPTH_CONTROL.get_STENCIL_FAIL_B();
+	bool stencilEnable = regs.DB_DEPTH_CONTROL.get_STENCIL_ENABLE();
+	bool backStencilEnable = regs.DB_DEPTH_CONTROL.get_BACK_STENCIL_ENABLE();
+	auto frontStencilFunc = regs.DB_DEPTH_CONTROL.get_STENCIL_FUNC_F();
+	auto frontStencilZPass = regs.DB_DEPTH_CONTROL.get_STENCIL_ZPASS_F();
+	auto frontStencilZFail = regs.DB_DEPTH_CONTROL.get_STENCIL_ZFAIL_F();
+	auto frontStencilFail = regs.DB_DEPTH_CONTROL.get_STENCIL_FAIL_F();
+	auto backStencilFunc = regs.DB_DEPTH_CONTROL.get_STENCIL_FUNC_B();
+	auto backStencilZPass = regs.DB_DEPTH_CONTROL.get_STENCIL_ZPASS_B();
+	auto backStencilZFail = regs.DB_DEPTH_CONTROL.get_STENCIL_ZFAIL_B();
+	auto backStencilFail = regs.DB_DEPTH_CONTROL.get_STENCIL_FAIL_B();
 	// get stencil control parameters
-	uint32 stencilCompareMaskFront = latteRegister.DB_STENCILREFMASK.get_STENCILMASK_F();
-	uint32 stencilWriteMaskFront = latteRegister.DB_STENCILREFMASK.get_STENCILWRITEMASK_F();
-	uint32 stencilRefFront = latteRegister.DB_STENCILREFMASK.get_STENCILREF_F();
-	uint32 stencilCompareMaskBack = latteRegister.DB_STENCILREFMASK_BF.get_STENCILMASK_B();
-	uint32 stencilWriteMaskBack = latteRegister.DB_STENCILREFMASK_BF.get_STENCILWRITEMASK_B();
-	uint32 stencilRefBack = latteRegister.DB_STENCILREFMASK_BF.get_STENCILREF_B();
+	uint32 stencilCompareMaskFront = regs.DB_STENCILREFMASK.get_STENCILMASK_F();
+	uint32 stencilWriteMaskFront = regs.DB_STENCILREFMASK.get_STENCILWRITEMASK_F();
+	uint32 stencilRefFront = regs.DB_STENCILREFMASK.get_STENCILREF_F();
+	uint32 stencilCompareMaskBack = regs.DB_STENCILREFMASK_BF.get_STENCILMASK_B();
+	uint32 stencilWriteMaskBack = regs.DB_STENCILREFMASK_BF.get_STENCILWRITEMASK_B();
+	uint32 stencilRefBack = regs.DB_STENCILREFMASK_BF.get_STENCILREF_B();
 
 	static const VkStencilOp stencilOpTable[8] = {
 		VK_STENCIL_OP_KEEP,

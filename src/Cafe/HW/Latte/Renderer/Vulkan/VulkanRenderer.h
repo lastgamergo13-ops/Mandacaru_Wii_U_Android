@@ -775,6 +775,7 @@ private:
 	// false: submits don't wait on the previous one through a semaphore, every command buffer starts with a full memory
 	// barrier instead (Mali CSF serializes chained binary semaphores, Turnip on KGSL may wait for them on the CPU)
 	bool m_useSemaphoreChain = true;
+	bool m_turnipPassBarrier = false; // full memory barrier after every render pass (Turnip)
 	void cmdQueueOrderBarrier(VkCommandBuffer cmd);
 
 	VkSemaphore GetLastSubmittedCmdBufferSemaphore()

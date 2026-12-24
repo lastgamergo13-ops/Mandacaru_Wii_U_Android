@@ -315,6 +315,16 @@ LatteCMDPtr LatteCP_itStreamoutBufferUpdate(LatteCMDPtr cmd, uint32 nWords)
 	// (GX2SetStreamOutContext restoring a context saved by GX2SaveStreamOutContext), 3 no change.
 	// The packet offset and VGT_STRMOUT_BUFFER_OFFSET count DWORDs; the filled size stored to and loaded from memory
 	// counts bytes (titles read it on the CPU to know how much the GPU wrote)
+	if (!GetConfig().mandacaru_streamout_new.GetValue())
+	{
+		const uint32 oldMode = (updateControl >> 1) & 3;
+		uint32& offsetReg = LatteGPUState.contextRegister[mmVGT_STRMOUT_BUFFER_OFFSET_0 + 4 * ((updateControl >> 8) & 3)];
+		if (oldMode == 0)
+			offsetReg = 0;
+		else if (oldMode == 3)
+			memory_writeU32(memory_physicalToVirtual(physicalAddressWrite), offsetReg);
+		return cmd;
+	}
 	const bool storeOffset = (updateControl & 1) != 0;
 	uint32 mode = (updateControl >> 1) & 3;
 	uint32 soIndex = (updateControl >> 8) & 3;

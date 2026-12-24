@@ -188,7 +188,7 @@ namespace LatteDecompiler
 		}
 
 		// trip counts of the loop constants (SQ_LOOP_CONST), one int per constant
-		if (decompilerContext->analyzer.hasLoops && rendererType == RendererAPI::Vulkan)
+		if (decompilerContext->analyzer.hasLoops && g_renderer->UseLoopLimit())
 		{
 			uniformCurrentOffset = (uniformCurrentOffset + 15)&~15;
 			shaderSrc->add("uniform ivec4 uf_loopCount[8];" _CRLF);

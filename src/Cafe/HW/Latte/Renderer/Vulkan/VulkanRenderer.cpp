@@ -267,7 +267,9 @@ void VulkanRenderer::DetermineVendor()
 	m_useRelativeWriteSwitch = properties.properties.vendorID == 0x5143 && GetConfig().mandacaru_fix_relwrite_switch.GetValue();
 	m_usePrologueUpload = GetConfig().mandacaru_prologue_upload.GetValue();
 	m_usePrologueCopy = GetConfig().mandacaru_prologue_copy.GetValue();
+	m_useLoopLimit = GetConfig().mandacaru_loop_limit.GetValue();
 	m_useSemaphoreChain = !(GetConfig().mandacaru_mali_no_sem_chain.GetValue() && (properties.properties.vendorID == 0x13B5 /* ARM */ || g_vkIsTurnipDriver));
+	m_turnipPassBarrier = g_vkIsTurnipDriver && GetConfig().mandacaru_turnip_pass_barrier.GetValue();
 	cemuLog_log(LogType::Force, "Vulkan: cadeia de semaforos entre submits: {}", m_useSemaphoreChain ? "ligada" : "desligada");
 	std::snprintf(CrashCrumb::g_driverKey, sizeof(CrashCrumb::g_driverKey), "%04x_%08x", (unsigned)properties.properties.vendorID, (unsigned)properties.properties.driverVersion);
 	// Logs do Moto G54 (PowerVR BXM-8-256, Vulkan 1.1.170, vulkan.mtk.so): SIGSEGV dentro do driver em vkCreateGraphicsPipelines,

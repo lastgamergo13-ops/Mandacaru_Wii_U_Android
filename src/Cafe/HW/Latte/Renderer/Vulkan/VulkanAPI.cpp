@@ -293,6 +293,14 @@ namespace
 								cemuLog_log(LogType::Force, "[Driver] HAL Vulkan do sistema: {}", e.path().string());
 					}
 				}
+				// TU_DEBUG is only read by Mesa Turnip, when the instance is created, so it has to be set before loading it
+				if (GetConfig().mandacaru_turnip_sysmem.GetValue())
+				{
+					const char* prev = getenv("TU_DEBUG");
+					const std::string flags = (prev && *prev) ? std::string(prev) + ",sysmem" : std::string("sysmem");
+					setenv("TU_DEBUG", flags.c_str(), 1);
+					cemuLog_log(LogType::Force, "[Driver] TU_DEBUG={}", flags);
+				}
 				void* h = adrenotools_open_libvulkan(RTLD_NOW, ADRENOTOOLS_DRIVER_CUSTOM, tmpDir.c_str(), hookDir.c_str(), customDir.c_str(), libName.c_str(), nullptr, nullptr);
 				if (h)
 				{

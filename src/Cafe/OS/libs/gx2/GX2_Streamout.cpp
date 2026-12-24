@@ -1,4 +1,5 @@
 #include "GX2_Streamout.h"
+#include "config/CemuConfig.h"
 #include "GX2_Command.h"
 #include "Cafe/HW/Latte/ISA/RegDefines.h"
 #include "Cafe/HW/Latte/Core/LattePM4.h"
@@ -76,7 +77,7 @@ namespace GX2
 			gx2WriteGather_submitU32AsBE((0 << 1) | (bufferIndex << 8));
 			gx2WriteGather_submitU32AsBE(MPTR_NULL);
 			gx2WriteGather_submitU32AsBE(0);
-			gx2WriteGather_submitU32AsBE(0); // offset taken from the packet: start of the buffer
+			gx2WriteGather_submitU32AsBE(GetConfig().mandacaru_streamout_new.GetValue() ? 0 : memory_virtualToPhysical(streamOutBuffer->ctxPtr.GetMPTR())); // new path: offset taken from the packet
 			gx2WriteGather_submitU32AsBE(0);
 		}
 		else

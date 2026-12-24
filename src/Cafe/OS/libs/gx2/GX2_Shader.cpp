@@ -1,4 +1,5 @@
 #include "Cafe/OS/common/OSCommon.h"
+#include "config/CemuConfig.h"
 #include "GX2.h"
 #include "GX2_Shader.h"
 #include "GX2_Misc.h"
@@ -457,6 +458,11 @@ namespace GX2
 
 	void _GX2SubmitUniformReg(uint32 offsetRegBase, uint32 aluRegisterOffset, uint32be* dataWords, uint32 sizeInU32s)
 	{
+		if ((aluRegisterOffset & 0x8000) && !GetConfig().mandacaru_loop_limit.GetValue())
+		{
+			cemuLog_logDebugOnce(LogType::Force, "_GX2SubmitUniformReg(): Unhandled loop const special case or invalid offset");
+			return;
+		}
 		if(aluRegisterOffset&0xFFFF8000)
 		{
 			// integer constant (HLSL i#) used as a loop variable: the loop index is in the upper 16 bits, the first word
