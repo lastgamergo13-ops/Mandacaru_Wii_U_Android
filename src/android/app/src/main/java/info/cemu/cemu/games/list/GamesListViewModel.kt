@@ -2,6 +2,7 @@ package info.cemu.cemu.games.list
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import info.cemu.cemu.games.shadercache.ShaderCacheGames
 import info.cemu.cemu.nativeinterface.NativeGameTitles
 import info.cemu.cemu.nativeinterface.NativeGameTitles.Game
 import info.cemu.cemu.nativeinterface.NativeSettings
@@ -39,6 +40,7 @@ class GamesListViewModel : ViewModel() {
 
     init {
         NativeGameTitles.setGameTitleLoadedCallback(NativeGameTitles.GameTitleLoadedCallback { game: Game ->
+            game.name?.let { ShaderCacheGames.games[game.titleId] = it }
             if (_games.value.any { it.titleId == game.titleId || it.path == game.path })
                 return@GameTitleLoadedCallback
 

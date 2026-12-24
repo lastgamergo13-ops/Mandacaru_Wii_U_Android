@@ -24,6 +24,10 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import info.cemu.cemu.games.shadercache.ShaderCacheDialog
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -186,7 +190,12 @@ fun rememberDefaultSidebarActions(
     openCemuFolder: () -> Unit,
     shareLogFile: () -> Unit,
     goToAboutCemu: () -> Unit,
-): List<SidebarAction> = listOf(
+): List<SidebarAction> {
+    var showShaderCache by rememberSaveable { mutableStateOf(false) }
+    if (showShaderCache)
+        ShaderCacheDialog(onDismiss = { showShaderCache = false })
+
+    return listOf(
     SidebarAction(
         iconRes = R.drawable.ic_sidebar_folder,
         label = tr("Library"),
@@ -223,6 +232,12 @@ fun rememberDefaultSidebarActions(
         destination = SidebarDestination.TITLE_MANAGER,
     ),
     SidebarAction(
+        iconRes = R.drawable.ic_box,
+        label = "Cache de shaders",
+        iconTint = SteamDeckColors.IconBlack,
+        onClick = { showShaderCache = true },
+    ),
+    SidebarAction(
         iconRes = R.drawable.ic_sidebar_folder,
         label = tr("Open Mandacaru Wii U folder"),
         iconTint = SteamDeckColors.IconBlack,
@@ -241,3 +256,4 @@ fun rememberDefaultSidebarActions(
         onClick = goToAboutCemu,
     ),
 )
+}

@@ -101,3 +101,16 @@ Java_info_cemu_cemu_nativeinterface_NativeShaderCache_install(JNIEnv* env, [[may
 		return Reply(env, -3, 0);
 	}
 }
+
+extern "C" [[maybe_unused]] JNIEXPORT jobjectArray JNICALL
+Java_info_cemu_cemu_nativeinterface_NativeShaderCache_getCacheFiles(JNIEnv* env, [[maybe_unused]] jclass clazz, jlong titleId)
+{
+	jobjectArray result = env->NewObjectArray(2, env->FindClass("java/lang/String"), nullptr);
+	for (jint kind : {KIND_SHADERS, KIND_VULKAN_PIPELINES})
+	{
+		jstring path = env->NewStringUTF(_pathToUtf8(TargetPath(kind, static_cast<uint64>(titleId))).c_str());
+		env->SetObjectArrayElement(result, kind, path);
+		env->DeleteLocalRef(path);
+	}
+	return result;
+}

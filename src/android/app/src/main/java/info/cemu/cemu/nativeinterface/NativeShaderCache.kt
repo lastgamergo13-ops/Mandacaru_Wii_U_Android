@@ -18,4 +18,8 @@ object NativeShaderCache {
      */
     @JvmStatic
     external fun install(sourcePath: String, titleId: Long, kind: Int): LongArray
+
+    /** Caminhos dos arquivos de cache do jogo (podem nao existir). */
+    @JvmStatic
+    external fun getCacheFiles(titleId: Long): Array<String>
 }

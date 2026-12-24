@@ -9,6 +9,8 @@
 std::atomic<uint64> g_latteDrawsSkippedNoPipeline{0}; // Mandacaru (diagnostico)
 std::atomic<sint32> g_latteAsyncPipelinePending{0}; // Mandacaru (diagnostico)
 // Mandacaru (diagnostico): motivos de desenho/sequencia pulado e resultados das consultas de oclusao (visibilidade pela GPU)
+// Mandacaru (diagnostico): contadores para o log periodico
+std::atomic<uint64> g_latteSoDraws{0}, g_latteSoDeindexed{0}, g_latteLoopDraws{0}, g_latteLoopConst0Zero{0};
 std::atomic<uint64> g_latteSkipRtInvalid{0}, g_latteSkipNoAttach{0}, g_latteSkipShaderErr{0}, g_latteSkipSpecial8{0}, g_latteSkipSpecial5{0};
 std::atomic<uint64> g_latteOccStarted{0}, g_latteOccDone{0}, g_latteOccNonZero{0}, g_latteOccSamples{0};
 
@@ -175,6 +177,7 @@ void LattePerformanceMonitor_frameEnd()
 					cemuLog_log(LogType::Force, "[Perf] pipelines: desenhos pulados por pipeline nao pronto = {} (+{} desde o ultimo log) | pipelines na fila de compilacao assincrona = {}", skippedNow, skippedNow - s_lastSkipped, (sint32)g_latteAsyncPipelinePending.load(std::memory_order_relaxed));
 					s_lastSkipped = skippedNow;
 					cemuLog_log(LogType::Force, "[Perf] sequencias de desenho puladas (acumulado): alvo de render invalido={} sem anexo={} erro de shader={} estado especial 8 (clear)={} estado especial 5={}", g_latteSkipRtInvalid.load(), g_latteSkipNoAttach.load(), g_latteSkipShaderErr.load(), g_latteSkipSpecial8.load(), g_latteSkipSpecial5.load());
+					cemuLog_log(LogType::Force, "[Perf] streamout/loops (acumulado): desenhos com streamout={} desindexados={} | uniforms com loop={} com constante 0 zerada={}", g_latteSoDraws.load(), g_latteSoDeindexed.load(), g_latteLoopDraws.load(), g_latteLoopConst0Zero.load());
 					cemuLog_log(LogType::Force, "[Perf] consultas de oclusao (visibilidade pela GPU, acumulado): iniciadas={} fragmentos concluidos={} com amostras>0={} soma de amostras={}", g_latteOccStarted.load(), g_latteOccDone.load(), g_latteOccNonZero.load(), g_latteOccSamples.load());
 					{
 						std::string perRt;

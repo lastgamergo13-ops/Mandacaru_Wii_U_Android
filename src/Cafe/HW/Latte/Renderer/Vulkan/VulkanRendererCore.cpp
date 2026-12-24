@@ -12,6 +12,7 @@
 
 #include "Cafe/HW/Latte/Core/LattePerformanceMonitor.h"
 void Mandacaru_CountDraw(uint32 width, uint32 height, uint32 vertexCount, uint32 instanceCount); // Mandacaru (diagnostico), definido em LattePerformanceMonitor.cpp
+extern std::atomic<uint64> g_latteSoDraws, g_latteSoDeindexed, g_latteLoopDraws, g_latteLoopConst0Zero; // Mandacaru (diagnostico)
 extern std::atomic<uint64> g_latteSkipRtInvalid, g_latteSkipNoAttach, g_latteSkipShaderErr, g_latteSkipSpecial8, g_latteSkipSpecial5; // Mandacaru (diagnostico), definidos em LattePerformanceMonitor.cpp
 extern std::atomic<uint64> g_latteDrawsSkippedNoPipeline; // Mandacaru (diagnostico), definido em LattePerformanceMonitor.cpp
 #include "Cafe/HW/Latte/Core/LatteShader.h"
@@ -498,6 +499,9 @@ void VulkanRenderer::uniformData_updateUniformVars(uint32 shaderStageIndex, Latt
 		const uint32 stageBase = shader->shaderType == LatteConst::ShaderType::Pixel ? 0 : shader->shaderType == LatteConst::ShaderType::Vertex ? 32 : 64;
 		const uint32* loopConst = LatteGPUState.contextRegister + LATTE_REG_BASE_LOOP_CONST + stageBase;
 		sint32* counts = (sint32*)GET_UNIFORM_DATA_PTR(shader->uniform.loc_loopCount);
+		g_latteLoopDraws.fetch_add(1, std::memory_order_relaxed);
+		if (g_latteLoopConstSeen && (loopConst[0] & 0xFFF) == 0)
+			g_latteLoopConst0Zero.fetch_add(1, std::memory_order_relaxed); // loops using constant 0 would not run
 		for (uint32 i = 0; i < 32; i++)
 			counts[i] = g_latteLoopConstSeen ? (sint32)(loopConst[i] & 0xFFF) : 0x7FFFFFFF;
 	}
@@ -1585,6 +1589,10 @@ void VulkanRenderer::draw_execute_first(uint32 baseVertex, uint32 baseInstance, 
 	m_streamoutState.baseInstance = baseInstance;
 	LatteStreamout_PrepareDrawcall(count, instanceCount);
 	const bool streamoutDeindex = draw_streamoutWantsDeindex(indexType);
+	if (_transformFeedbackIsActive)
+		g_latteSoDraws.fetch_add(1, std::memory_order_relaxed);
+	if (streamoutDeindex)
+		g_latteSoDeindexed.fetch_add(1, std::memory_order_relaxed);
 	if (streamoutDeindex)
 		m_streamoutState.baseVertex = 0; // drawn without indices from vertex 0, see draw_deindexVertexBuffersForStreamout
 
