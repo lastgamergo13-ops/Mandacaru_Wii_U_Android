@@ -603,6 +603,7 @@ object NativeSettings {
         const val PRELOAD_RAM_LIMIT = 22
         const val FIX_NAN_CLAMP = 23
         const val FIX_RELWRITE_SWITCH = 24
+        const val FIX_VS_SEMANTIC_HASH = 25
     }
 
     @JvmStatic

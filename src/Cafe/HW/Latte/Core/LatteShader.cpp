@@ -13,6 +13,7 @@
 #include "HW/Latte/Core/Latte.h"
 #include "HW/Latte/Renderer/Renderer.h"
 #include "config/ActiveSettings.h"
+#include "config/CemuConfig.h"
 #include "Cafe/GameProfile/GameProfile.h"
 #include "util/containers/flat_hash_map.hpp"
 #include "util/helpers/StateHasher.h"
@@ -350,6 +351,8 @@ void LatteShader_CreateRendererShader(LatteDecompilerShader* shader, bool compil
 	std::string shaderSrc;
 
 	const std::string* customShaderSrc = GraphicPack2::FindCustomShaderSource(shader->baseHash, shader->auxHash, gpShaderType, g_renderer->GetType() == RendererAPI::Vulkan, g_renderer->GetType() == RendererAPI::Metal);
+	if (!customShaderSrc && shader->legacyAuxHash != shader->auxHash)
+		customShaderSrc = GraphicPack2::FindCustomShaderSource(shader->baseHash, shader->legacyAuxHash, gpShaderType, g_renderer->GetType() == RendererAPI::Vulkan, g_renderer->GetType() == RendererAPI::Metal);
 	if (customShaderSrc)
 	{
 		shaderSrc.assign(*customShaderSrc);
@@ -612,7 +615,7 @@ void LatteSHRC_UpdatePSBaseHash(uint8* pixelShaderPtr, uint32 pixelShaderSize, b
 	_shaderBaseHash_ps = psHash;
 }
 
-uint64 LatteSHRC_CalcVSAuxHash(LatteDecompilerShader* vertexShader, uint32* contextRegisters)
+static uint64 LatteSHRC_CalcVSBaseAuxHash(LatteDecompilerShader* vertexShader, uint32* contextRegisters)
 {
 	// todo - include texture types in aux hash similar to how it is already done in pixel shader
 	//        or maybe there is a way to figure out the proper texture types?
@@ -644,6 +647,55 @@ uint64 LatteSHRC_CalcVSAuxHash(LatteDecompilerShader* vertexShader, uint32* cont
 	}
 
 	return auxHash + auxHashTex;
+}
+
+// SQ_VTX_SEMANTIC_0..31 maps the attributes of the fetch shader to the input GPRs R1..R32, and the decompiled code depends
+// on it. Returns 0 for the identity mapping, so those shaders keep the hash they already have in the shader cache. Only
+// attributes of the fetch shader that the program reads count, stale entries in unused slots must not create variants
+static uint64 LatteSHRC_CalcVSSemanticHash(LatteDecompilerShader* vertexShader, uint32* contextRegisters)
+{
+	LatteFetchShader* fs = vertexShader->compatibleFetchShader;
+	if (!fs)
+		return 0;
+	const uint32 usedMask = vertexShader->usedInputGprMask;
+	uint64 semHash = 0x5A3C9E17B24D8061ULL;
+	bool allIdentity = true;
+	auto hashGroups = [&](const std::vector<LatteParsedFetchShaderBufferGroup>& groups) {
+		for (const auto& group : groups)
+		{
+			for (sint32 i = 0; i < group.attribCount; i++)
+			{
+				const uint32 semId = group.attrib[i].semanticId;
+				// common case: the attribute sits in the slot with its own number
+				if (semId < 32 && (contextRegisters[mmSQ_VTX_SEMANTIC_0 + semId] & 0xFF) == semId)
+					continue;
+				uint32 mapped = 0xFF;
+				for (uint32 f = 0; f < 32; f++)
+				{
+					if ((contextRegisters[mmSQ_VTX_SEMANTIC_0 + f] & 0xFF) == semId)
+					{
+						if ((usedMask & (1u << f)) != 0)
+							mapped = f;
+						break;
+					}
+				}
+				const uint32 identity = (semId < 32 && (usedMask & (1u << semId)) != 0) ? semId : 0xFFu;
+				if (mapped != identity)
+					allIdentity = false;
+				semHash = std::rotl<uint64>(semHash, 5) ^ ((uint64)(mapped + 1) + ((uint64)semId << 8));
+			}
+		}
+	};
+	hashGroups(fs->bufferGroups);
+	hashGroups(fs->bufferGroupsInvalid);
+	if (allIdentity || !GetConfig().mandacaru_fix_vs_semantic_hash.GetValue())
+		return 0;
+	return semHash;
+}
+
+uint64 LatteSHRC_CalcVSAuxHash(LatteDecompilerShader* vertexShader, uint32* contextRegisters)
+{
+	return LatteSHRC_CalcVSBaseAuxHash(vertexShader, contextRegisters) ^ LatteSHRC_CalcVSSemanticHash(vertexShader, contextRegisters);
 }
 
 uint64 LatteSHRC_CalcGSAuxHash(LatteDecompilerShader* geometryShader)
@@ -807,6 +859,8 @@ LatteDecompilerShader* LatteShader_CreateShaderFromDecompilerOutput(LatteDecompi
 	{
 		shader->auxHash = optionalAuxHash;
 	}
+	// also needed for shaders loaded from the cache, which come with their aux hash
+	shader->legacyAuxHash = decompilerOutput.shaderType == LatteConst::ShaderType::Vertex ? LatteSHRC_CalcVSBaseAuxHash(shader, contextRegister) : shader->auxHash;
 	return shader;
 }
 

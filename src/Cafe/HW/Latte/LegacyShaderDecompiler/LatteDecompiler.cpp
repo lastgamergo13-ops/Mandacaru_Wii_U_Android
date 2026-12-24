@@ -1068,6 +1068,18 @@ void _LatteDecompiler_Process(LatteDecompilerShaderContext* shaderContext, uint8
 	// analyze
 	if (shaderContext->shader->hasError == false)
 		LatteDecompiler_analyze(shaderContext, shaderContext->shader);
+	if (shaderContext->shader->shaderType == LatteConst::ShaderType::Vertex && shaderContext->shader->hasError == false &&
+		!shaderContext->analyzer.usesRelativeGPRRead)
+	{
+		uint32 mask = 0;
+		for (uint32 f = 0; f < 32; f++)
+		{
+			const uint32 reg = f + 1;
+			if ((shaderContext->analyzer.gprUseMask[reg / 8] & (1 << (reg % 8))) != 0)
+				mask |= (1u << f);
+		}
+		shaderContext->shader->usedInputGprMask = mask;
+	}
 	if (shaderContext->shader->hasError == false)
 		LatteDecompiler_analyzeDataTypes(shaderContext);
 	// check for usage errors

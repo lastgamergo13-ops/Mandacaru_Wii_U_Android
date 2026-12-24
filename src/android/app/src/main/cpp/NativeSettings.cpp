@@ -942,6 +942,7 @@ static ConfigValue<bool>* MandacaruFlagByIndex(jint index)
 	case 22: return &c.mandacaru_preload_ram_limit;
 	case 23: return &c.mandacaru_fix_nan_clamp;
 	case 24: return &c.mandacaru_fix_relwrite_switch;
+	case 25: return &c.mandacaru_fix_vs_semantic_hash;
 	default: return nullptr;
 	}
 }

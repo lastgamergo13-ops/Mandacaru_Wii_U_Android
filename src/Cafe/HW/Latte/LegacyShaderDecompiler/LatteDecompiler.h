@@ -146,6 +146,8 @@ struct LatteDecompilerShader
 	uint64 auxHash{0};
 	// vertex shader
 	struct LatteFetchShader* compatibleFetchShader{};
+	uint32 usedInputGprMask{ 0xFFFFFFFFu }; // bit f = 1 if the VS reads R(f+1), all ones with indexed reads
+	uint64 legacyAuxHash{ 0 }; // aux hash without the vertex semantics, the one graphic packs name their shaders with
 	// error tracking
 	bool hasError{false}; // if set, the shader cannot be used
 	// compact resource lists for optimized access

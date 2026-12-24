@@ -547,6 +547,7 @@ struct CemuConfig
 	ConfigValue<bool> mandacaru_preload_ram_limit{ true };       // pre-carga de pipelines com 1 thread (< 6 GiB de RAM) ou 2: menos RAM, carregamento mais lento
 	ConfigValue<bool> mandacaru_fix_nan_clamp{ true };          // Adreno: MIN/MAX/clamp dos shaders tratam NaN como o Wii U (estadio branco no Watch Dogs)
 	ConfigValue<bool> mandacaru_fix_relwrite_switch{ true };    // Adreno: escrita indexada em registrador vira switch (evita queda do compilador da Qualcomm)
+	ConfigValue<bool> mandacaru_fix_vs_semantic_hash{ true };   // vertex shaders com outra tabela de entradas (SQ_VTX_SEMANTIC) viram outra variante
 
 	// graphics
 	ConfigValue<GraphicAPI> graphic_api{ kDefaultGraphicsAPI };

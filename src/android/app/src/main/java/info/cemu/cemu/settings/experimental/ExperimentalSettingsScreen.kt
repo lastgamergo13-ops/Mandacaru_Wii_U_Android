@@ -270,6 +270,11 @@ fun ExperimentalSettingsScreen(navigateBack: () -> Unit, goToQualityOfLifeSettin
             label = "Adreno: escrita indexada em shaders",
             description = "So age em GPU Qualcomm (Adreno) no Vulkan. Evita que o driver feche o jogo em alguns shaders (Tekken Tag Tournament 2). Vale ao abrir o proximo jogo.",
         )
+        MandacaruToggle(
+            flag = NativeSettings.MandacaruFlag.FIX_VS_SEMANTIC_HASH,
+            label = "Shaders: separar por entradas do vertice",
+            description = "Evita reaproveitar um vertex shader compilado para outra ordem de entradas (graficos deformados). Alguns shaders sao compilados de novo uma vez. Vale ao abrir o proximo jogo.",
+        )
         SingleSelection(
             label = tr("Depuracao: mostrar alvo bruto (deixe Desligado)"),
             initialChoice = NativeSettings::getMandacaruDebugView,
