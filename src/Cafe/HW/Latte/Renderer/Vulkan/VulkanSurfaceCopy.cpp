@@ -603,6 +603,11 @@ void VulkanRenderer::surfaceCopy_viaDrawcall(LatteTextureVk* srcTextureVk, sint3
 	dstImageSubresource.layerCount = 1;
 
 	VkCopySurfaceState_t copySurfaceState;
+	if (m_usePrologueCopy)
+	{
+		srcTextureVk->GetImageObj()->flagForCurrentCommandBuffer();
+		dstTextureVk->GetImageObj()->flagForCurrentCommandBuffer();
+	}
 	copySurfaceState.sourceTexture = srcTextureVk;
 	copySurfaceState.srcSlice = texSrcSlice;
 	copySurfaceState.srcMip = texSrcMip;

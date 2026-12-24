@@ -607,6 +607,7 @@ object NativeSettings {
         const val MALI_NO_SEM_CHAIN = 26
         const val COPY_DISCARD_LOAD = 27
         const val PROLOGUE_UPLOAD = 28 // desligado por padrao
+        const val PROLOGUE_COPY = 29 // desligado por padrao
     }
 
     @JvmStatic

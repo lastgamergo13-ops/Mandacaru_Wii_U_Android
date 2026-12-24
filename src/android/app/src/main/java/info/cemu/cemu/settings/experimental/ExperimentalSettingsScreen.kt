@@ -290,6 +290,11 @@ fun ExperimentalSettingsScreen(navigateBack: () -> Unit, goToQualityOfLifeSettin
             label = "Experimental: envio de dados sem parar o desenho",
             description = "Desligado por padrao. Pode aumentar o fps em GPUs Mali e Adreno. Se aparecer geometria piscando, deformada ou faltando, desligue. So no Vulkan. Vale ao abrir o proximo jogo.",
         )
+        MandacaruToggle(
+            flag = NativeSettings.MandacaruFlag.PROLOGUE_COPY,
+            label = "Experimental: copia de textura sem parar o desenho",
+            description = "Desligado por padrao. Se aparecer textura, sombra ou reflexo errado ou atrasado, desligue. So no Vulkan. Vale ao abrir o proximo jogo.",
+        )
         SingleSelection(
             label = tr("Depuracao: mostrar alvo bruto (deixe Desligado)"),
             initialChoice = NativeSettings::getMandacaruDebugView,

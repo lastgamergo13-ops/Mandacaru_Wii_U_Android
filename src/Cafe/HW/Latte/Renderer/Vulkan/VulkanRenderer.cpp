@@ -266,6 +266,7 @@ void VulkanRenderer::DetermineVendor()
 	m_useNanClamp = properties.properties.vendorID == 0x5143 && GetConfig().mandacaru_fix_nan_clamp.GetValue();
 	m_useRelativeWriteSwitch = properties.properties.vendorID == 0x5143 && GetConfig().mandacaru_fix_relwrite_switch.GetValue();
 	m_usePrologueUpload = GetConfig().mandacaru_prologue_upload.GetValue();
+	m_usePrologueCopy = GetConfig().mandacaru_prologue_copy.GetValue();
 	m_useSemaphoreChain = !(GetConfig().mandacaru_mali_no_sem_chain.GetValue() && (properties.properties.vendorID == 0x13B5 /* ARM */ || g_vkIsTurnipDriver));
 	cemuLog_log(LogType::Force, "Vulkan: cadeia de semaforos entre submits: {}", m_useSemaphoreChain ? "ligada" : "desligada");
 	std::snprintf(CrashCrumb::g_driverKey, sizeof(CrashCrumb::g_driverKey), "%04x_%08x", (unsigned)properties.properties.vendorID, (unsigned)properties.properties.driverVersion);
@@ -4426,6 +4427,9 @@ VkDescriptorPool VulkanRenderer::CreateDescriptorPoolObject()
 
 VkDescriptorSet VulkanRenderer::backbufferBlit_createDescriptorSet(VkDescriptorSetLayout descriptor_set_layout, LatteTextureViewVk* texViewVk, bool useLinearTexFilter)
 {
+	if (m_usePrologueCopy)
+		texViewVk->GetBaseImage()->GetImageObj()->flagForCurrentCommandBuffer();
+
 	uint64 hash = 0;
 	hash += (uint64)texViewVk->GetViewRGBA();
 	hash += (uint64)texViewVk->GetDefaultTextureSampler(useLinearTexFilter);
@@ -4780,12 +4784,8 @@ void VulkanRenderer::texture_copyImageSubData(LatteTexture* src, sint32 srcMip, 
 	LatteTextureVk* srcVk = static_cast<LatteTextureVk*>(src);
 	LatteTextureVk* dstVk = static_cast<LatteTextureVk*>(dst);
 
-	draw_endRenderPass(); // vkCmdCopyImage must be called outside of a renderpass
-
 	VKRObjectTexture* srcVkObj = srcVk->GetImageObj();
 	VKRObjectTexture* dstVkObj = dstVk->GetImageObj();
-	srcVkObj->flagForCurrentCommandBuffer();
-	dstVkObj->flagForCurrentCommandBuffer();
 
 	VkImageCopy region{};
 	region.srcOffset.x = effectiveSrcX;
@@ -4845,6 +4845,28 @@ void VulkanRenderer::texture_copyImageSubData(LatteTexture* src, sint32 srcMip, 
 			return;
 		}
 	}
+
+	// inside a render pass: if nothing recorded in this command buffer touches either image, the copy can run in the
+	// prologue and the render pass stays open. Both images must already be in GENERAL, so no layout transition is needed
+	if (m_usePrologueCopy && m_state.activeRenderpassFBO && srcVkObj != dstVkObj &&
+		region.srcSubresource.layerCount == 1 && region.dstSubresource.layerCount == 1 &&
+		!srcVkObj->isFlaggedFor(GetCurrentCommandBufferId()) && !dstVkObj->isFlaggedFor(GetCurrentCommandBufferId()))
+	{
+		VkImageSubresourceRange srcRange{ region.srcSubresource.aspectMask, region.srcSubresource.mipLevel, 1, region.srcSubresource.baseArrayLayer, 1 };
+		VkImageSubresourceRange dstRange{ region.dstSubresource.aspectMask, region.dstSubresource.mipLevel, 1, region.dstSubresource.baseArrayLayer, 1 };
+		if (srcVk->GetImageLayout(srcRange) == VK_IMAGE_LAYOUT_GENERAL && dstVk->GetImageLayout(dstRange) == VK_IMAGE_LAYOUT_GENERAL)
+		{
+			// keeps the images alive until the submit is done. It also means a second copy of them stays in order
+			srcVkObj->flagForCurrentCommandBuffer();
+			dstVkObj->flagForCurrentCommandBuffer();
+			vkCmdCopyImage(prologue_beginTransfer(), srcVkObj->m_image, VK_IMAGE_LAYOUT_GENERAL, dstVkObj->m_image, VK_IMAGE_LAYOUT_GENERAL, 1, &region);
+			return;
+		}
+	}
+
+	draw_endRenderPass(); // vkCmdCopyImage must be called outside of a renderpass
+	srcVkObj->flagForCurrentCommandBuffer();
+	dstVkObj->flagForCurrentCommandBuffer();
 
 	// make sure all write operations to the src image have finished
 	barrier_image<SYNC_OP::IMAGE_WRITE | SYNC_OP::ANY_TRANSFER, SYNC_OP::ANY_TRANSFER>(srcVk, region.srcSubresource, VK_IMAGE_LAYOUT_GENERAL);
@@ -5112,7 +5134,7 @@ bool VulkanRenderer::cacheIsUnused(uint32 offset, uint32 size) const
 	return true;
 }
 
-void VulkanRenderer::bufferCache_uploadInPrologue(VkBuffer stagingBuffer, uint32 stagingOffset, uint32 size, uint32 bufferOffset)
+VkCommandBuffer VulkanRenderer::prologue_beginTransfer()
 {
 	VkCommandBuffer prologue = m_prologueCommandBuffers[m_commandBufferIndex];
 	VkMemoryBarrier barrier{};
@@ -5134,9 +5156,15 @@ void VulkanRenderer::bufferCache_uploadInPrologue(VkBuffer stagingBuffer, uint32
 	{
 		// an earlier upload of this prologue may have written the same range
 		barrier.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
-		barrier.dstAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
+		barrier.dstAccessMask = VK_ACCESS_TRANSFER_READ_BIT | VK_ACCESS_TRANSFER_WRITE_BIT;
 		vkCmdPipelineBarrier(prologue, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 1, &barrier, 0, nullptr, 0, nullptr);
 	}
+	return prologue;
+}
+
+void VulkanRenderer::bufferCache_uploadInPrologue(VkBuffer stagingBuffer, uint32 stagingOffset, uint32 size, uint32 bufferOffset)
+{
+	VkCommandBuffer prologue = prologue_beginTransfer();
 	VkBufferCopy region{ stagingOffset, bufferOffset, size };
 	vkCmdCopyBuffer(prologue, stagingBuffer, m_bufferCache, 1, &region);
 }

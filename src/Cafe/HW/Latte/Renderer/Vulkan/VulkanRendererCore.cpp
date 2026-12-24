@@ -1342,6 +1342,11 @@ void VulkanRenderer::draw_setRenderPass()
 
 	vkObjRenderPass->flagForCurrentCommandBuffer();
 	vkObjFramebuffer->flagForCurrentCommandBuffer();
+	if (m_usePrologueCopy)
+	{
+		for (LatteTexture* tex : fboVk->GetTextures())
+			static_cast<LatteTextureVk*>(tex)->GetImageObj()->flagForCurrentCommandBuffer();
+	}
 
 	performanceMonitor.vk.numBeginRenderpassPerFrame.increment();
 }
@@ -1450,6 +1455,19 @@ void VulkanRenderer::draw_beginSequence()
 				cemuLog_log(LogType::Force, "[PuladoDepth] sequencias de desenho so de profundidade puladas ate agora (Vulkan): {}", s_skippedDepthSequences);
 			m_state.drawSequenceSkip = true;
 		}
+	}
+}
+
+void VulkanRenderer::draw_markTextureUse()
+{
+	if (!m_usePrologueCopy)
+		return;
+	for (VkDescriptorSetInfo* dsInfo : { m_state.activeVertexDS, m_state.activePixelDS, m_state.activeGeometryDS })
+	{
+		if (!dsInfo)
+			continue;
+		for (LatteTextureViewVk* view : dsInfo->list_referencedViews)
+			view->GetBaseImage()->GetImageObj()->flagForCurrentCommandBuffer();
 	}
 }
 
@@ -1714,6 +1732,7 @@ void VulkanRenderer::draw_execute_first(uint32 baseVertex, uint32 baseInstance, 
 	}
 	// draw
 	draw_markBufferCacheUse(pipeline_info);
+	draw_markTextureUse();
 	if (streamoutDeindex && hostIndexType != INDEX_TYPE::NONE)
 	{
 		CRUMB("Latte draw: vkCmdDraw (streamout)");
@@ -1965,6 +1984,7 @@ void VulkanRenderer::draw_execute_continued(uint32 baseVertex, uint32 baseInstan
 
 	// draw
 	draw_markBufferCacheUse(pipeline_info);
+	draw_markTextureUse();
 	if (hostIndexType != INDEX_TYPE::NONE)
 	{
 		CRUMB("Latte draw: vkCmdDrawIndexed");

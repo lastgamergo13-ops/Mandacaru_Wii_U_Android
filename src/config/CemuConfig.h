@@ -551,6 +551,7 @@ struct CemuConfig
 	ConfigValue<bool> mandacaru_mali_no_sem_chain{ true };       // Mali/Turnip: envia os command buffers sem cadeia de semaforos (barreira no inicio de cada um)
 	ConfigValue<bool> mandacaru_copy_discard_load{ true };       // copia de superficie que sobrescreve o destino inteiro nao carrega o conteudo antigo
 	ConfigValue<bool> mandacaru_prologue_upload{ false };        // C2 (experimental): uploads do buffer cache num command buffer de prologo, sem quebrar o render pass
+	ConfigValue<bool> mandacaru_prologue_copy{ false };          // C2 (experimental): copias entre texturas ainda nao usadas no lote vao para o prologo
 
 	// graphics
 	ConfigValue<GraphicAPI> graphic_api{ kDefaultGraphicsAPI };

@@ -101,6 +101,7 @@ class VKRDestructibleObject : public VKRMoveableRefCounter
 {
 public:
 	void flagForCurrentCommandBuffer();
+	bool isFlaggedFor(uint64 commandBufferId) const { return m_lastCmdBufferId == commandBufferId; }
 	bool canDestroy();
 
 	virtual ~VKRDestructibleObject() {};

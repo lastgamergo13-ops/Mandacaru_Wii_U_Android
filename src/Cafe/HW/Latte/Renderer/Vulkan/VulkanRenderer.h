@@ -753,6 +753,11 @@ private:
 	std::array<VkCommandBuffer, kCommandBufferPoolSize> m_prologueCommandBuffers;
 	bool m_prologueBegun = false;
 	bool m_usePrologueUpload = false;
+	bool m_usePrologueCopy = false;
+	// returns the prologue of the current command buffer, begun and ready for one more transfer command
+	VkCommandBuffer prologue_beginTransfer();
+	// flags the images the next drawcall samples, so no later copy is moved in front of it
+	void draw_markTextureUse();
 	static constexpr uint32 kCacheUseBlockShift = 12;
 	std::vector<uint64> m_cacheBlockUse; // per 4 KB of the buffer cache: id of the last command buffer that used it
 	struct CacheUseSlot { uint64 id; uint32 offset; uint32 size; };
@@ -1052,6 +1057,8 @@ private:
 		subresourceRange.baseMipLevel = subresourceLayers.mipLevel;
 		subresourceRange.levelCount = 1;
 
+		if (m_usePrologueCopy)
+			vkTexture->GetImageObj()->flagForCurrentCommandBuffer();
 		barrier_image<TSrcSyncOp, TDstSyncOp>(imageVk, subresourceRange, vkTexture->GetImageLayout(subresourceRange), newLayout);
 
 		vkTexture->SetImageLayout(subresourceRange, newLayout);
