@@ -265,6 +265,11 @@ fun ExperimentalSettingsScreen(navigateBack: () -> Unit, goToQualityOfLifeSettin
             label = "Adreno: regras de NaN nos shaders",
             description = "So age em GPU Qualcomm (Adreno). Corrige areas que ficam brancas, como o estadio do Watch Dogs. Os shaders sao recompilados. Vale ao abrir o proximo jogo.",
         )
+        MandacaruToggle(
+            flag = NativeSettings.MandacaruFlag.FIX_RELWRITE_SWITCH,
+            label = "Adreno: escrita indexada em shaders",
+            description = "So age em GPU Qualcomm (Adreno) no Vulkan. Evita que o driver feche o jogo em alguns shaders (Tekken Tag Tournament 2). Vale ao abrir o proximo jogo.",
+        )
         SingleSelection(
             label = tr("Depuracao: mostrar alvo bruto (deixe Desligado)"),
             initialChoice = NativeSettings::getMandacaruDebugView,

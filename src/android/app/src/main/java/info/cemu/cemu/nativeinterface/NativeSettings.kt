@@ -602,6 +602,7 @@ object NativeSettings {
         const val STREAMOUT_READBACK = 21 // desligado por padrao
         const val PRELOAD_RAM_LIMIT = 22
         const val FIX_NAN_CLAMP = 23
+        const val FIX_RELWRITE_SWITCH = 24
     }
 
     @JvmStatic

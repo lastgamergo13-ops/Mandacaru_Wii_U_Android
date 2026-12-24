@@ -22,6 +22,7 @@ uint32 RendererShader::GeneratePrecompiledCacheId()
 
 	// shaders built with and without the NaN rules must not share precompiled binaries
 	v += (uint32)(g_renderer && g_renderer->UseNanClamp()) * 32452843;
+	v += (uint32)(g_renderer && g_renderer->UseRelativeWriteSwitch()) * 49979687;
 
 	v += 0x820a5291; // change this value for manual invalidation
 

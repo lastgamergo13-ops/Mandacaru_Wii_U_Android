@@ -103,6 +103,8 @@ public:
 	GfxVendor GetVendor() const { return m_vendor; }
 	// true when the shaders emulate the Wii U NaN rules for MIN/MAX and the output clamp (GPUs that return NaN instead)
 	bool UseNanClamp() const { return m_useNanClamp; }
+	// indexed GPR writes as a switch over the registers in use instead of one dynamically indexed GPR array
+	bool UseRelativeWriteSwitch() const { return m_useRelativeWriteSwitch; }
 	virtual bool UseTFViaSSBO() const { return false; }
 	virtual void AppendOverlayDebugInfo() = 0;
 
@@ -190,6 +192,7 @@ protected:
 	RendererAPI m_rendererAPI;
 	GfxVendor m_vendor = GfxVendor::Generic;
 	bool m_useNanClamp = false; // set once, when the renderer is created
+	bool m_useRelativeWriteSwitch = false;
 
 	static uint8 SRGBComponentToRGB(uint8 ci);
 	static uint8 RGBComponentToSRGB(uint8 cli);

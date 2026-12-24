@@ -3,6 +3,7 @@
 #include "Cafe/HW/Latte/LegacyShaderDecompiler/LatteDecompilerInstructions.h"
 #include "Cafe/HW/Latte/LegacyShaderDecompiler/LatteDecompiler.h"
 #include "Cafe/HW/Latte/LegacyShaderDecompiler/LatteDecompilerInternal.h"
+#include "Cafe/HW/Latte/Renderer/Renderer.h"
 
 void LatteDecompiler_analyzeDataTypes(LatteDecompilerShaderContext* shaderContext)
 {
@@ -18,8 +19,15 @@ void LatteDecompiler_analyzeDataTypes(LatteDecompilerShaderContext* shaderContex
 		shaderContext->typeTracker.genFloatReg = true;
 	}
 	// determine register representation
+	// an indexed write turns all GPRs into one dynamically indexed array, which crashes the Qualcomm shader compiler on
+	// some shaders. Without indexed reads the written registers are only read by their own index, so they can stay separate
+	// variables and the indexed write becomes a switch, emitted at the end of the instruction group
 	if (shaderContext->analyzer.usesRelativeGPRWrite)
 	{
-		shaderContext->typeTracker.useArrayGPRs = true;
+		if (g_renderer && g_renderer->UseRelativeWriteSwitch() && !shaderContext->analyzer.usesRelativeGPRRead &&
+			!shaderContext->analyzer.relativeGPRWriteNeedsArray)
+			shaderContext->typeTracker.switchRelativeGPRWrites = true;
+		else
+			shaderContext->typeTracker.useArrayGPRs = true;
 	}
 }
