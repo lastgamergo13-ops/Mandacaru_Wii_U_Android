@@ -261,6 +261,9 @@ void VulkanRenderer::DetermineVendor()
 	g_vkIsTurnipDriver = (driverId == VK_DRIVER_ID_MESA_TURNIP) || (std::string_view(properties.properties.deviceName).find("PurpleVK") != std::string_view::npos);
 
 	cemuLog_log(LogType::Force, "Using GPU: {}", properties.properties.deviceName);
+	// Adreno (Qualcomm driver and Turnip) returns NaN from min/max/clamp with a NaN operand, where the Wii U GPU returns the
+	// other operand, so a NaN the console drops reaches the framebuffer
+	m_useNanClamp = properties.properties.vendorID == 0x5143 && GetConfig().mandacaru_fix_nan_clamp.GetValue();
 	std::snprintf(CrashCrumb::g_driverKey, sizeof(CrashCrumb::g_driverKey), "%04x_%08x", (unsigned)properties.properties.vendorID, (unsigned)properties.properties.driverVersion);
 	// Logs do Moto G54 (PowerVR BXM-8-256, Vulkan 1.1.170, vulkan.mtk.so): SIGSEGV dentro do driver em vkCreateGraphicsPipelines,
 	// tanto ao carregar o cache de pipelines quanto em jogo. No modo Auto o OpenGL ES desse aparelho funciona (60 fps em Mario 3D World),

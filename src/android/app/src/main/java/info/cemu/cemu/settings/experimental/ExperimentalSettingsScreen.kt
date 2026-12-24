@@ -260,6 +260,11 @@ fun ExperimentalSettingsScreen(navigateBack: () -> Unit, goToQualityOfLifeSettin
             label = "Pre-carga de pipelines com pouca RAM",
             description = "Usa 1 thread em aparelhos com menos de 6 GiB (a maioria dos de 6 GB entra aqui) e 2 nos demais. Menos memoria, carregamento mais demorado. Vale ao abrir o proximo jogo.",
         )
+        MandacaruToggle(
+            flag = NativeSettings.MandacaruFlag.FIX_NAN_CLAMP,
+            label = "Adreno: regras de NaN nos shaders",
+            description = "So age em GPU Qualcomm (Adreno). Corrige areas que ficam brancas, como o estadio do Watch Dogs. Os shaders sao recompilados. Vale ao abrir o proximo jogo.",
+        )
         SingleSelection(
             label = tr("Depuracao: mostrar alvo bruto (deixe Desligado)"),
             initialChoice = NativeSettings::getMandacaruDebugView,

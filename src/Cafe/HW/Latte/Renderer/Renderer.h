@@ -101,6 +101,8 @@ public:
 	virtual void DeleteFontTextures() = 0;
 
 	GfxVendor GetVendor() const { return m_vendor; }
+	// true when the shaders emulate the Wii U NaN rules for MIN/MAX and the output clamp (GPUs that return NaN instead)
+	bool UseNanClamp() const { return m_useNanClamp; }
 	virtual bool UseTFViaSSBO() const { return false; }
 	virtual void AppendOverlayDebugInfo() = 0;
 
@@ -187,6 +189,7 @@ protected:
 	virtual void GetVendorInformation() { }
 	RendererAPI m_rendererAPI;
 	GfxVendor m_vendor = GfxVendor::Generic;
+	bool m_useNanClamp = false; // set once, when the renderer is created
 
 	static uint8 SRGBComponentToRGB(uint8 ci);
 	static uint8 RGBComponentToSRGB(uint8 cli);

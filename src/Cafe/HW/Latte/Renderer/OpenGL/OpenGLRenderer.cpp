@@ -1,4 +1,5 @@
 #include "Common/DiagnosticsFlags.h"
+#include "config/CemuConfig.h"
 #include <chrono>
 #include <vector>
 #include <cstring>
@@ -1093,6 +1094,8 @@ void OpenGLRenderer::GetVendorInformation()
 	cemuLog_log(LogType::Force, "GL_RENDERER: {}", glRendererString ? glRendererString : "unknown");
 	cemuLog_log(LogType::Force, "GL_VERSION: {}", glVersionString ? glVersionString : "unknown");
 	RendererInfo::Set(IsGLES() ? "OpenGL ES" : "OpenGL", std::string(glRendererString ? glRendererString : "desconhecido"));
+
+	m_useNanClamp = glVendorString && boost::icontains(glVendorString, "Qualcomm") && GetConfig().mandacaru_fix_nan_clamp.GetValue();
 
 	if(glVersionString && boost::icontains(glVersionString, "Mesa"))
 	{

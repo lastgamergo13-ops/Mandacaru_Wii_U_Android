@@ -1,5 +1,6 @@
 #include "Cafe/HW/Latte/Renderer/RendererShader.h"
 #include "Cafe/GameProfile/GameProfile.h"
+#include "Cafe/HW/Latte/Renderer/Renderer.h"
 
 // generate a Cemu version and setting dependent id
 uint32 RendererShader::GeneratePrecompiledCacheId()
@@ -18,6 +19,9 @@ uint32 RendererShader::GeneratePrecompiledCacheId()
 
 	// settings that can influence shaders
 	v += (uint32)g_current_game_profile->GetAccurateShaderMul() * 133;
+
+	// shaders built with and without the NaN rules must not share precompiled binaries
+	v += (uint32)(g_renderer && g_renderer->UseNanClamp()) * 32452843;
 
 	v += 0x820a5291; // change this value for manual invalidation
 

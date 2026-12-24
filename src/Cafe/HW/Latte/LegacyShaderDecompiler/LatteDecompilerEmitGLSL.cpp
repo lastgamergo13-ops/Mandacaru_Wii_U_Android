@@ -1275,14 +1275,15 @@ void _emitALUOP2InstructionCode(LatteDecompilerShaderContext* shaderContext, Lat
 		_emitInstructionOutputVariableName(shaderContext, aluInstruction);
 		src->add(" = ");
 		_emitTypeConversionPrefix(shaderContext, LATTE_DECOMPILER_DTYPE_FLOAT, outputType);
+		const bool nanRules = g_renderer->UseNanClamp();
 		if( aluInstruction->opcode == ALU_OP2_INST_MAX )
-			src->add("max");
+			src->add(nanRules ? "maxR6" : "max");
 		else if( aluInstruction->opcode == ALU_OP2_INST_MIN )
-			src->add("min");
+			src->add(nanRules ? "minR6" : "min");
 		else if (aluInstruction->opcode == ALU_OP2_INST_MAX_DX10)
-			src->add("max");
+			src->add(nanRules ? "maxDX10" : "max");
 		else if (aluInstruction->opcode == ALU_OP2_INST_MIN_DX10)
-			src->add("min");
+			src->add(nanRules ? "minDX10" : "min");
 		src->add("(");
 		_emitOperandInputCode(shaderContext, aluInstruction, 0, LATTE_DECOMPILER_DTYPE_FLOAT);
 		src->add(", ");
@@ -1313,9 +1314,10 @@ void _emitALUOP2InstructionCode(LatteDecompilerShaderContext* shaderContext, Lat
 	else if( aluInstruction->opcode == ALU_OP2_INST_LOG_CLAMPED ||
 		aluInstruction->opcode == ALU_OP2_INST_LOG_IEEE )
 	{
-		src->add("tempResultf = max(0.0, ");
+		const bool nanRules = g_renderer->UseNanClamp();
+		src->add(nanRules ? "tempResultf = maxR6(" : "tempResultf = max(0.0, ");
 		_emitOperandInputCode(shaderContext, aluInstruction, 0, LATTE_DECOMPILER_DTYPE_FLOAT);
-		src->add(");" _CRLF);
+		src->add(nanRules ? ", 0.0);" _CRLF : ");" _CRLF);
 
 		src->add("tempResultf = log2(tempResultf);" _CRLF);
 		if( aluInstruction->opcode == ALU_OP2_INST_LOG_CLAMPED )
@@ -2099,9 +2101,9 @@ void _emitALUClauseCode(LatteDecompilerShaderContext* shaderContext, LatteDecomp
 			if( outputDataType == LATTE_DECOMPILER_DTYPE_FLOAT )
 			{
 				_emitInstructionOutputVariableName(shaderContext, &aluInstruction);
-				src->add(" = clamp(");
+				src->add(g_renderer->UseNanClamp() ? " = satR6(" : " = clamp(");
 				_emitInstructionOutputVariableName(shaderContext, &aluInstruction);
-				src->add(", 0.0, 1.0);" _CRLF);
+				src->add(g_renderer->UseNanClamp() ? ");" _CRLF : ", 0.0, 1.0);" _CRLF);
 			}
 			else if( outputDataType == LATTE_DECOMPILER_DTYPE_SIGNED_INT )
 			{
@@ -3872,6 +3874,17 @@ void LatteDecompiler_emitGLSLHelperFunctions(LatteDecompilerShaderContext* shade
 		"	return floatBitsToInt(0.0);\r\n"
 		"return floatBitsToInt(clamp(intBitsToFloat(v), 0.0, 1.0));\r\n"
 	"}\r\n");
+	if (g_renderer->UseNanClamp())
+	{
+		// MAX/MIN compare (src0 >= src1 / src0 < src1, so a NaN src0 gives src1), the DX10 variants and the output clamp
+		// return the non-NaN operand / 0
+		fCStr_shaderSource->add("float maxR6(float a, float b){ return a >= b ? a : b; }" _CRLF);
+		fCStr_shaderSource->add("float minR6(float a, float b){ return a < b ? a : b; }" _CRLF);
+		fCStr_shaderSource->add("bool isnanR6(float v){ return (floatBitsToUint(v) & 0x7fffffffu) > 0x7f800000u; }" _CRLF);
+		fCStr_shaderSource->add("float maxDX10(float a, float b){ return isnanR6(a) ? b : (isnanR6(b) ? a : max(a, b)); }" _CRLF);
+		fCStr_shaderSource->add("float minDX10(float a, float b){ return isnanR6(a) ? b : (isnanR6(b) ? a : min(a, b)); }" _CRLF);
+		fCStr_shaderSource->add("float satR6(float v){ return v > 0.0 ? min(v, 1.0) : 0.0; }" _CRLF);
+	}
 	// mul non-ieee way (0*NaN/INF => 0.0)
 	if (shaderContext->options->strictMul)
 	{
