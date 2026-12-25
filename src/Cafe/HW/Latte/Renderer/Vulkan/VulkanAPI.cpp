@@ -194,6 +194,29 @@ namespace
 		return path;
 	}
 
+	// Protecao: conta as aberturas com driver customizado que nao chegaram a desenhar (o renderer apaga o arquivo depois de
+	// 60 quadros). Na terceira falha seguida devolve false uma vez, para abrir com o driver do sistema.
+	bool DriverGuardAllowCustom()
+	{
+		if (!GetConfig().mandacaru_driver_guard.GetValue())
+			return true;
+		const fs::path path = ActiveSettings::GetUserDataPath("driverguard.txt");
+		int failures = 0;
+		{
+			std::ifstream in(path);
+			if (in)
+				in >> failures;
+		}
+		if (failures >= 3)
+		{
+			std::error_code ec;
+			fs::remove(path, ec);
+			return false;
+		}
+		std::ofstream(path, std::ios::trunc) << (failures + 1);
+		return true;
+	}
+
 	// Abre o libvulkan.so UMA vez por processo. Com driver customizado (Turnip etc.) usa a libadrenotools;
 	// se algo falhar, cai no driver do sistema (e registra o motivo).
 	void* OpenAndroidVulkanLoader()
@@ -292,6 +315,12 @@ namespace
 							if (e.path().filename().string().rfind("vulkan.", 0) == 0)
 								cemuLog_log(LogType::Force, "[Driver] HAL Vulkan do sistema: {}", e.path().string());
 					}
+				}
+				if (!DriverGuardAllowCustom())
+				{
+					cemuLog_log(LogType::Force, "[Driver] o driver customizado falhou 3 vezes antes de desenhar; usando o driver do sistema nesta abertura");
+					s_handle = dlopen("libvulkan.so", RTLD_NOW);
+					return s_handle;
 				}
 				// TU_DEBUG is only read by Mesa Turnip, when the instance is created, so it has to be set before loading it
 				if (GetConfig().mandacaru_turnip_sysmem.GetValue())

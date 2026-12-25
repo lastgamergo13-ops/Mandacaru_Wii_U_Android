@@ -330,6 +330,11 @@ fun ExperimentalSettingsScreen(navigateBack: () -> Unit, goToQualityOfLifeSettin
             label = "Turnip: barreira no fim de cada passe",
             description = "So com driver Turnip. Garante que o que foi desenhado esteja pronto antes de ser lido. Vale ao abrir o proximo jogo.",
         )
+        MandacaruToggle(
+            flag = NativeSettings.MandacaruFlag.DRIVER_GUARD,
+            label = "Protecao de driver customizado",
+            description = "Se o jogo fechar 3 vezes antes de desenhar com o driver customizado, a proxima abertura usa o driver do sistema. Depois volta ao customizado.",
+        )
         SingleSelection(
             label = tr("Depuracao: mostrar alvo bruto (deixe Desligado)"),
             initialChoice = NativeSettings::getMandacaruDebugView,

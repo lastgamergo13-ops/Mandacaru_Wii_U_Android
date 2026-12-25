@@ -6,6 +6,9 @@
 
 #include <string>
 #include <mutex>
+#if !BOOST_OS_WINDOWS
+#include <unistd.h>
+#endif
 
 template <typename T>
 concept HasConstCharConstructor = requires { T(std::declval<const char*>()); };
@@ -434,8 +437,19 @@ public:
 		if(error != 0)
 			cemuLog_logDebug(LogType::Force, "XMLConfig::Save > SaveFile {}", error);
 
-		fflush(file);
-		fclose(file);
+		bool written = fflush(file) == 0;
+#if !BOOST_OS_WINDOWS
+		// without this a reboot or a killed device can leave an empty file in place of the settings
+		written = fsync(fileno(file)) == 0 && written;
+#endif
+		written = fclose(file) == 0 && written;
+		if (!success || !written)
+		{
+			// keep the previous file instead of replacing it with a partial one
+			cemuLog_log(LogType::Force, "Unable to save settings to file, the previous one is kept");
+			fs::remove(tmp_name, err);
+			return false;
+		}
 
 		fs::rename(tmp_name, filename, err);
 		if(err)

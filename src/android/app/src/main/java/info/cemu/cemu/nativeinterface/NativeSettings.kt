@@ -615,6 +615,7 @@ object NativeSettings {
         const val PRECOMPILE_FIX = 34
         const val TURNIP_SYSMEM = 35
         const val TURNIP_PASS_BARRIER = 36
+        const val DRIVER_GUARD = 37
     }
 
     @JvmStatic

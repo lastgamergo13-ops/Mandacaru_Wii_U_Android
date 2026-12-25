@@ -4169,6 +4169,13 @@ void VulkanRenderer::SwapBuffers(bool swapTV, bool swapDRC)
 	SubmitCommandBuffer();
 	if (swapTV)
 		descriptorSets_evictUnused();
+	// the driver draws: reset the custom driver guard (see DriverGuardAllowCustom)
+	static uint32 s_presentedFrames = 0;
+	if (swapTV && s_presentedFrames < 60 && ++s_presentedFrames == 60)
+	{
+		std::error_code ec;
+		fs::remove(ActiveSettings::GetUserDataPath("driverguard.txt"), ec);
+	}
 
 	if (swapTV && IsSwapchainInfoValid(true))
 		SwapBuffer(true);
