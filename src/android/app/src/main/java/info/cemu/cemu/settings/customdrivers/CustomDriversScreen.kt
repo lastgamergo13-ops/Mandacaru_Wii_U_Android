@@ -21,6 +21,7 @@ import androidx.compose.material3.RadioButton
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -74,11 +75,32 @@ fun CustomDriversScreen(
             }
         }
 
+    var showCatalog by remember { mutableStateOf(false) }
+    if (showCatalog)
+        DriverCatalogDialog(
+            onDismiss = { showCatalog = false },
+            install = { uri, file ->
+                customDriversViewModel.installDriver(context, uri) { installStatus ->
+                    file.delete()
+                    val message = when (installStatus) {
+                        DriverInstallStatus.AlreadyInstalled -> tr("Driver already installed")
+                        DriverInstallStatus.ErrorInstalling -> tr("Failed to install driver")
+                        DriverInstallStatus.Installed -> tr("Driver installed successfully")
+                    }
+                    coroutineScope.launch {
+                        snackbarHostState.currentSnackbarData?.dismiss()
+                        snackbarHostState.showSnackbar(message)
+                    }
+                }
+            },
+        )
+
     ScreenContentLazy(
         snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
         appBarText = tr("Custom drivers"),
         navigateBack = navigateBack,
         actions = {
+            TextButton(onClick = { showCatalog = true }) { Text("Baixar") }
             IconButton(onClick = { customDriversInstallLauncher.launch(arrayOf("application/zip")) }) {
                 Icon(
                     painter = painterResource(R.drawable.ic_add),

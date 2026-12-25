@@ -21,6 +21,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import info.cemu.cemu.common.ui.localization.tr
 import info.cemu.cemu.nativeinterface.NativeGraphicPacks
+import info.cemu.cemu.nativeinterface.NativeSettings
 
 /** Itens do menu do jogo: escolher graphic packs e reiniciar o jogo para aplicar. */
 @Composable
@@ -82,6 +83,8 @@ private fun InGamePacksDialog(onDismiss: () -> Unit, onRestart: () -> Unit) {
                                 onCheckedChange = {
                                     enabled[pack.id] = it
                                     NativeGraphicPacks.setGraphicPackActive(pack.id, it)
+                                    // grava na hora: o reinicio encerra o processo sem passar pelas telas que salvam
+                                    NativeSettings.saveSettings()
                                 },
                             )
                         }

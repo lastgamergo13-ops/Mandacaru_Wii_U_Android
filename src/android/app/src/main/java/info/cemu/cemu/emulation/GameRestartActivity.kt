@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.os.Bundle
 import android.os.Process
+import info.cemu.cemu.nativeinterface.NativeSettings
 import kotlin.system.exitProcess
 
 /**
@@ -33,6 +34,7 @@ class GameRestartActivity : Activity() {
 
         fun restart(context: Context) {
             val activity = context as? Activity ?: return
+            NativeSettings.saveSettings()
             activity.startActivity(
                 Intent(activity, GameRestartActivity::class.java)
                     .putExtra(EXTRA_PID, Process.myPid())
