@@ -10,6 +10,10 @@ object NativeGraphicPacks {
     @JvmStatic
     external fun refreshGraphicPacks()
 
+    /** Titulo em execucao (0 se nenhum). */
+    @JvmStatic
+    external fun getRunningTitleId(): Long
+
     @JvmStatic
     external fun getGraphicPack(id: Long): GraphicPack?
 

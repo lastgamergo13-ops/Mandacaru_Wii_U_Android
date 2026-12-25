@@ -40,6 +40,11 @@
             </intent-filter>
         </activity>
         <activity
+            android:name=".emulation.GameRestartActivity"
+            android:exported="false"
+            android:process=":restart"
+            android:theme="@android:style/Theme.NoDisplay" />
+        <activity
             android:name=".emulation.EmulationActivity"
             android:configChanges="orientation|screenSize"
             android:exported="true"

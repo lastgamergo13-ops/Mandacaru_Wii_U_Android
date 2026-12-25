@@ -430,6 +430,10 @@ private fun EmulationSideMenuContent(
         )
     }
 
+    GraphicPacksAndRestartItems { label, onClick ->
+        TextButtonItem(label = label, onClick = onClick)
+    }
+
     TextButtonItem(
         label = tr("Exit"),
         onClick = onQuit,

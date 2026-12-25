@@ -29,6 +29,11 @@ class CemuApplication : Application() {
     override fun onCreate() {
         super.onCreate()
 
+        // o processo que so reinicia o jogo (GameRestartActivity) nao inicializa o emulador
+        val processName = runCatching { File("/proc/self/cmdline").readText().trim('\u0000') }.getOrDefault("")
+        if (processName.endsWith(":restart"))
+            return
+
         configureExceptionHandler()
 
         AppSettingsStore.init(this)

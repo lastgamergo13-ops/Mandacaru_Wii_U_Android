@@ -163,3 +163,9 @@ Java_info_cemu_cemu_nativeinterface_NativeGraphicPacks_getGraphicPackPresets(JNI
 {
 	return NativeGraphicPacks::GetGraphicPresets(env, NativeGraphicPacks::g_graphicPacks.at(id), id);
 }
+
+extern "C" [[maybe_unused]] JNIEXPORT jlong JNICALL
+Java_info_cemu_cemu_nativeinterface_NativeGraphicPacks_getRunningTitleId([[maybe_unused]] JNIEnv* env, [[maybe_unused]] jclass clazz)
+{
+	return static_cast<jlong>(CafeSystem::GetForegroundTitleId());
+}
