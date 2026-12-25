@@ -693,9 +693,24 @@ static uint64 LatteSHRC_CalcVSSemanticHash(LatteDecompilerShader* vertexShader, 
 	return semHash;
 }
 
+// texture types other than 2D change the generated code, 0 if there are none
+static uint64 LatteSHRC_CalcVSTexDimHash(LatteDecompilerShader* vertexShader, uint32* contextRegisters)
+{
+	uint64 dimHash = 0;
+	for (uint8 i = 0; i < vertexShader->textureUnitListCount; i++)
+	{
+		const uint8 t = vertexShader->textureUnitList[i];
+		const uint32 dim = contextRegisters[Latte::REGADDR::SQ_TEX_RESOURCE_WORD0_N_VS + t * 7 + 0] & 7;
+		if (dim != (uint32)Latte::E_DIM::DIM_2D)
+			dimHash = std::rotl<uint64>(dimHash, 9) + (uint64)(dim + 1) + ((uint64)(i + 1) << 4);
+	}
+	return GetConfig().mandacaru_fix_vs_semantic_hash.GetValue() ? dimHash * 0x9E3779B97F4A7C15ULL : 0;
+}
+
 uint64 LatteSHRC_CalcVSAuxHash(LatteDecompilerShader* vertexShader, uint32* contextRegisters)
 {
-	return LatteSHRC_CalcVSBaseAuxHash(vertexShader, contextRegisters) ^ LatteSHRC_CalcVSSemanticHash(vertexShader, contextRegisters);
+	return LatteSHRC_CalcVSBaseAuxHash(vertexShader, contextRegisters) ^ LatteSHRC_CalcVSSemanticHash(vertexShader, contextRegisters) ^
+		LatteSHRC_CalcVSTexDimHash(vertexShader, contextRegisters);
 }
 
 uint64 LatteSHRC_CalcGSAuxHash(LatteDecompilerShader* geometryShader)
@@ -704,7 +719,7 @@ uint64 LatteSHRC_CalcGSAuxHash(LatteDecompilerShader* geometryShader)
 	return 0;
 }
 
-uint64 LatteSHRC_CalcPSAuxHash(LatteDecompilerShader* pixelShader, uint32* contextRegisters)
+static uint64 LatteSHRC_CalcPSBaseAuxHash(LatteDecompilerShader* pixelShader, uint32* contextRegisters)
 {
 	uint64 auxHash = 0;
 	// CB_SHADER_MASK can remap pixel shader outputs
@@ -760,6 +775,26 @@ uint64 LatteSHRC_CalcPSAuxHash(LatteDecompilerShader* pixelShader, uint32* conte
 #endif
 
 	return auxHash;
+}
+
+uint64 LatteSHRC_CalcPSAuxHash(LatteDecompilerShader* pixelShader, uint32* contextRegisters)
+{
+	uint64 auxHash = LatteSHRC_CalcPSBaseAuxHash(pixelShader, contextRegisters);
+	if (!GetConfig().mandacaru_fix_vs_semantic_hash.GetValue())
+		return auxHash;
+	uint64 extra = 0;
+	// front face input, only changes the code when FRONT_FACE_ENA (bit 8) is set
+	const uint32 psControl1 = contextRegisters[mmSPI_PS_IN_CONTROL_1];
+	if ((psControl1 & (1 << 8)) != 0)
+		extra = 0x100000000ULL | (uint64)(psControl1 & (0x1FF << 8));
+	// integer formats are sampled with a different sampler type than float ones
+	for (uint8 i = 0; i < pixelShader->textureUnitListCount; i++)
+	{
+		const uint8 t = pixelShader->textureUnitList[i];
+		if ((contextRegisters[Latte::REGADDR::SQ_TEX_RESOURCE_WORD0_N_PS + t * 7 + 4] & 0x300) == 0x100)
+			extra = std::rotl<uint64>(extra, 7) + 0x333 + i;
+	}
+	return auxHash ^ (extra * 0x9E3779B97F4A7C15ULL);
 }
 
 static void InitUniformLayoutFromDecompiler(
@@ -860,7 +895,12 @@ LatteDecompilerShader* LatteShader_CreateShaderFromDecompilerOutput(LatteDecompi
 		shader->auxHash = optionalAuxHash;
 	}
 	// also needed for shaders loaded from the cache, which come with their aux hash
-	shader->legacyAuxHash = decompilerOutput.shaderType == LatteConst::ShaderType::Vertex ? LatteSHRC_CalcVSBaseAuxHash(shader, contextRegister) : shader->auxHash;
+	if (decompilerOutput.shaderType == LatteConst::ShaderType::Vertex)
+		shader->legacyAuxHash = LatteSHRC_CalcVSBaseAuxHash(shader, contextRegister);
+	else if (decompilerOutput.shaderType == LatteConst::ShaderType::Pixel)
+		shader->legacyAuxHash = LatteSHRC_CalcPSBaseAuxHash(shader, contextRegister);
+	else
+		shader->legacyAuxHash = shader->auxHash;
 	return shader;
 }
 
