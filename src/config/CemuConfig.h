@@ -560,6 +560,7 @@ struct CemuConfig
 	ConfigValue<bool> mandacaru_turnip_sysmem{ true };           // Turnip: renderiza direto na memoria do sistema (TU_DEBUG=sysmem), sem blocos
 	ConfigValue<bool> mandacaru_turnip_pass_barrier{ true };     // Turnip: barreira de memoria no fim de cada render pass
 	ConfigValue<bool> mandacaru_driver_guard{ true };            // depois de 3 aberturas sem chegar a desenhar, usa uma vez o driver do sistema
+	ConfigValue<bool> mandacaru_jit_bit_imm{ false };           // D1: AND/OR/XOR com constante em uma instrucao ARM64 quando ela cabe no imediato logico
 
 	// graphics
 	ConfigValue<GraphicAPI> graphic_api{ kDefaultGraphicsAPI };

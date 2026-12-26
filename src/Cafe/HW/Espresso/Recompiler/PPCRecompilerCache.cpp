@@ -125,7 +125,8 @@ namespace
 		// needs to guard against format changes and mixing code between architectures/builds
 		static const uint32 s_buildIdentity = GetBuildIdentityHash();
 		// o codigo gerado depende dos interruptores do JIT (psq indexado, fsel ps1): mudar um deles invalida o cache do recompilador
-		const uint32 jitFixes = (GetConfig().mandacaru_fix_jit_psq_indexed.GetValue() ? 0x1 : 0) | (GetConfig().mandacaru_fix_jit_fsel_ps1.GetValue() ? 0x2 : 0);
+		const uint32 jitFixes = (GetConfig().mandacaru_fix_jit_psq_indexed.GetValue() ? 0x1 : 0) | (GetConfig().mandacaru_fix_jit_fsel_ps1.GetValue() ? 0x2 : 0) |
+			(GetConfig().mandacaru_jit_bit_imm.GetValue() ? 0x4 : 0);
 		return (((kCacheFormatVersion * 0x100) + archTag + 0x50436baa) ^ s_buildIdentity) ^ (jitFixes * 0x9E3779B1u);
 	}
 }

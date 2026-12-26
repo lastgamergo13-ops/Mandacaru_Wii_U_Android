@@ -335,6 +335,11 @@ fun ExperimentalSettingsScreen(navigateBack: () -> Unit, goToQualityOfLifeSettin
             label = "Protecao de driver customizado",
             description = "Se o jogo fechar 3 vezes antes de desenhar com o driver customizado, a proxima abertura usa o driver do sistema. Depois volta ao customizado.",
         )
+        MandacaruToggle(
+            flag = NativeSettings.MandacaruFlag.JIT_BIT_IMM,
+            label = "Processador: operacoes com constante",
+            description = "Desligado por padrao. Gera menos instrucoes no processador. Se o jogo travar ou se comportar errado, desligue. Vale depois de fechar o app por completo.",
+        )
         SingleSelection(
             label = tr("Depuracao: mostrar alvo bruto (deixe Desligado)"),
             initialChoice = NativeSettings::getMandacaruDebugView,

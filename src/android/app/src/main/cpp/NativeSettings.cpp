@@ -955,6 +955,7 @@ static ConfigValue<bool>* MandacaruFlagByIndex(jint index)
 	case 35: return &c.mandacaru_turnip_sysmem;
 	case 36: return &c.mandacaru_turnip_pass_barrier;
 	case 37: return &c.mandacaru_driver_guard;
+	case 38: return &c.mandacaru_jit_bit_imm;
 	default: return nullptr;
 	}
 }

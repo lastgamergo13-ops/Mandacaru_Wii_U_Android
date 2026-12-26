@@ -64,6 +64,7 @@ XMLConfigParser CemuConfig::Load(XMLConfigParser& parser)
 	mandacaru_turnip_sysmem = parser.get("mandacaru_turnip_sysmem", mandacaru_turnip_sysmem.GetInitValue());
 	mandacaru_turnip_pass_barrier = parser.get("mandacaru_turnip_pass_barrier", mandacaru_turnip_pass_barrier.GetInitValue());
 	mandacaru_driver_guard = parser.get("mandacaru_driver_guard", mandacaru_driver_guard.GetInitValue());
+	mandacaru_jit_bit_imm = parser.get("mandacaru_jit_bit_imm", mandacaru_jit_bit_imm.GetInitValue());
 	enable_recompiler_aot_cache = parser.get("enable_recompiler_aot_cache_v2", enable_recompiler_aot_cache.GetInitValue());
 	limit_shader_compiler_threads = parser.get("limit_shader_compiler_threads", limit_shader_compiler_threads.GetInitValue());
 	limit_to_half_fps = parser.get("limit_to_half_fps", limit_to_half_fps.GetInitValue());
@@ -422,6 +423,7 @@ XMLConfigParser CemuConfig::Save(XMLConfigParser& parser)
 	config.set("mandacaru_turnip_sysmem", mandacaru_turnip_sysmem.GetValue());
 	config.set("mandacaru_turnip_pass_barrier", mandacaru_turnip_pass_barrier.GetValue());
 	config.set("mandacaru_driver_guard", mandacaru_driver_guard.GetValue());
+	config.set("mandacaru_jit_bit_imm", mandacaru_jit_bit_imm.GetValue());
 	config.set("enable_recompiler_aot_cache_v2", enable_recompiler_aot_cache.GetValue());
 	config.set("limit_shader_compiler_threads", limit_shader_compiler_threads.GetValue());
 	config.set("limit_to_half_fps", limit_to_half_fps.GetValue());

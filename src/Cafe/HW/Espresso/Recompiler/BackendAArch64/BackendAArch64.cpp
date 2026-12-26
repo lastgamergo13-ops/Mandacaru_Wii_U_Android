@@ -32,6 +32,7 @@
 #include <unordered_map>
 #include <cerrno>
 #include <atomic>
+#include <bit>
 #endif
 
 using namespace Xbyak_aarch64;
@@ -932,6 +933,34 @@ bool AArch64GenContext_t::r_s32(IMLInstruction* imlInstruction)
 	return true;
 }
 
+// ARM64 logical immediate: a rotated run of ones, repeated in elements of 2, 4, 8, 16 or 32 bits (never all 0 or all 1)
+// read once: the choice is part of the key of the recompiler cache
+static bool UseLogicalImm()
+{
+	static const bool s_enabled = GetConfig().mandacaru_jit_bit_imm.GetValue();
+	return s_enabled;
+}
+
+static bool IsLogicalImm32(uint32 value)
+{
+	if (value == 0 || value == 0xFFFFFFFF)
+		return false;
+	uint32 size = 32;
+	while (size > 2)
+	{
+		const uint32 half = size / 2;
+		const uint32 mask = (1u << half) - 1;
+		if ((value & mask) != ((value >> half) & mask))
+			break;
+		size = half;
+	}
+	const uint32 mask = size == 32 ? 0xFFFFFFFF : (1u << size) - 1;
+	const uint32 element = value & mask;
+	const uint32 rotated = ((element >> 1) | (element << (size - 1))) & mask;
+	// a circular run of ones has exactly two bit changes
+	return std::popcount(element ^ rotated) == 2;
+}
+
 bool AArch64GenContext_t::r_r_s32(IMLInstruction* imlInstruction)
 {
 	WReg regR = gpReg<WReg>(imlInstruction->op_r_r_s32.regR);
@@ -948,18 +977,33 @@ bool AArch64GenContext_t::r_r_s32(IMLInstruction* imlInstruction)
 	}
 	else if (imlInstruction->operation == IMLOperation::OP_AND)
 	{
-		mov(TEMP_GPR1.WReg, immS32);
-		and_(regR, regA, TEMP_GPR1.WReg);
+		if (UseLogicalImm() && IsLogicalImm32((uint32)immS32))
+			and_(regR, regA, (uint64)(uint32)immS32);
+		else
+		{
+			mov(TEMP_GPR1.WReg, immS32);
+			and_(regR, regA, TEMP_GPR1.WReg);
+		}
 	}
 	else if (imlInstruction->operation == IMLOperation::OP_OR)
 	{
-		mov(TEMP_GPR1.WReg, immS32);
-		orr(regR, regA, TEMP_GPR1.WReg);
+		if (UseLogicalImm() && IsLogicalImm32((uint32)immS32))
+			orr(regR, regA, (uint64)(uint32)immS32);
+		else
+		{
+			mov(TEMP_GPR1.WReg, immS32);
+			orr(regR, regA, TEMP_GPR1.WReg);
+		}
 	}
 	else if (imlInstruction->operation == IMLOperation::OP_XOR)
 	{
-		mov(TEMP_GPR1.WReg, immS32);
-		eor(regR, regA, TEMP_GPR1.WReg);
+		if (UseLogicalImm() && IsLogicalImm32((uint32)immS32))
+			eor(regR, regA, (uint64)(uint32)immS32);
+		else
+		{
+			mov(TEMP_GPR1.WReg, immS32);
+			eor(regR, regA, TEMP_GPR1.WReg);
+		}
 	}
 	else if (imlInstruction->operation == IMLOperation::OP_MULTIPLY_SIGNED)
 	{
