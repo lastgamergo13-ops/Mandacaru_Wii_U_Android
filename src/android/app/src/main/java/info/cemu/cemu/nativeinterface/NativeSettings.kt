@@ -619,6 +619,7 @@ object NativeSettings {
         const val JIT_BIT_IMM = 38 // desligado por padrao
         const val JIT_CMP_REUSE = 39 // desligado por padrao
         const val JIT_FUNCTION_LIMIT = 40 // desligado por padrao
+        const val JIT_ROTATE_SHIFT = 41 // desligado por padrao
     }
 
     @JvmStatic

@@ -958,6 +958,7 @@ static ConfigValue<bool>* MandacaruFlagByIndex(jint index)
 	case 38: return &c.mandacaru_jit_bit_imm;
 	case 39: return &c.mandacaru_jit_cmp_reuse;
 	case 40: return &c.mandacaru_jit_function_limit;
+	case 41: return &c.mandacaru_jit_rotate_shift;
 	default: return nullptr;
 	}
 }

@@ -563,6 +563,7 @@ struct CemuConfig
 	ConfigValue<bool> mandacaru_jit_bit_imm{ false };           // D1: AND/OR/XOR com constante em uma instrucao ARM64 quando ela cabe no imediato logico
 	ConfigValue<bool> mandacaru_jit_cmp_reuse{ false };         // D1: comparacoes iguais seguidas usam os flags da primeira
 	ConfigValue<bool> mandacaru_jit_function_limit{ false };    // D2: funcoes PowerPC gigantes sao traduzidas em janelas de ~48 KB
+	ConfigValue<bool> mandacaru_jit_rotate_shift{ false };      // D1: rlwinm vira deslocamento + mascara quando a mascara pega um lado so da rotacao
 
 	// graphics
 	ConfigValue<GraphicAPI> graphic_api{ kDefaultGraphicsAPI };

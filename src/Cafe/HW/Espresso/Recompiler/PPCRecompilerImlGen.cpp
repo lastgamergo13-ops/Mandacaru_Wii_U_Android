@@ -1077,6 +1077,16 @@ bool PPCRecompilerImlGen_RLWINM(ppcImlGenContext_t* ppcImlGenContext, uint32 opc
 		// SRWI
 		ppcImlGenContext->emitInst().make_r_r_s32(IMLOperation::OP_RIGHT_SHIFT_U, regA, regS, MB);
 	}
+	else if (static const bool s_rotateShift = GetConfig().mandacaru_jit_rotate_shift.GetValue();
+		s_rotateShift && SH != 0 && ((mask & ~((1u << SH) - 1)) == 0 || (mask & ((1u << SH) - 1)) == 0))
+	{
+		// the mask only keeps bits from one side of the rotation, so a plain shift gives the same bits
+		if ((mask & ~((1u << SH) - 1)) == 0)
+			ppcImlGenContext->emitInst().make_r_r_s32(IMLOperation::OP_RIGHT_SHIFT_U, regA, regS, 32 - SH);
+		else
+			ppcImlGenContext->emitInst().make_r_r_s32(IMLOperation::OP_LEFT_SHIFT, regA, regS, SH);
+		ppcImlGenContext->emitInst().make_r_r_s32(IMLOperation::OP_AND, regA, regA, (sint32)mask);
+	}
 	else
 	{
 		// general handler
