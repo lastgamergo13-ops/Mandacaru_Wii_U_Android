@@ -600,6 +600,17 @@ void PPCRecompiler_recompileAtAddress(uint32 address)
 		cemu_assert_debug(false);
 	}
 
+	// Mandacaru: functions that chain into each other (tail calls) or giant switches end up as hundreds of KB, translated
+	// again for every new entry point. Past 48 KB only a window starting at the address is translated
+	static const bool s_functionLimit = GetConfig().mandacaru_jit_function_limit.GetValue();
+	if (s_functionLimit && funcBoundaries.GetTotalSize() > 48 * 1024)
+	{
+		funcBoundaries.RestrictToRangeOf(address);
+		funcBoundaries.RestrictToWindow(address, 48 * 1024);
+		if (funcBoundaries.getRangeForAddress(address, range) == false)
+			cemu_assert_debug(false);
+	}
+
 	// todo - use info from previously compiled ranges to determine full size of this function (and merge all the entryAddresses)
 
 	// collect all currently known entry points for this range

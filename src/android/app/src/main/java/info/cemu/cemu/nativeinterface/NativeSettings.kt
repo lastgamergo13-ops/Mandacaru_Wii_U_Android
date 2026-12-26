@@ -618,6 +618,7 @@ object NativeSettings {
         const val DRIVER_GUARD = 37
         const val JIT_BIT_IMM = 38 // desligado por padrao
         const val JIT_CMP_REUSE = 39 // desligado por padrao
+        const val JIT_FUNCTION_LIMIT = 40 // desligado por padrao
     }
 
     @JvmStatic

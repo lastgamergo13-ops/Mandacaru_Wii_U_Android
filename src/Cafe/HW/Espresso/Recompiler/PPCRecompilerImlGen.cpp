@@ -1,3 +1,4 @@
+#include "config/CemuConfig.h"
 #include "Cafe/HW/Espresso/Interpreter/PPCInterpreterInternal.h"
 #include "Cafe/HW/Espresso/Interpreter/PPCInterpreterHelper.h"
 #include "Cafe/HW/Espresso/EspressoISA.h"
@@ -641,6 +642,30 @@ bool PPCRecompilerImlGen_BC(ppcImlGenContext_t* ppcImlGenContext, uint32 opcode)
 			return true;
 		}
 		return false;
+	}
+	// with the function size limit a conditional branch can leave the translated window: the taken path goes through the
+	// jump table from a segment of its own, like the conditional call above
+	static const bool s_functionLimit = GetConfig().mandacaru_jit_function_limit.GetValue();
+	if (s_functionLimit && (useDecrementer || !ignoreCondition) && !ppcImlGenContext->boundaryTracker->ContainsAddress(jumpAddressDest))
+	{
+		if (useDecrementer && !ignoreCondition)
+			return false; // not supported, as for near branches
+		IMLReg takenReg = regCRBit;
+		bool takenIfTrue = conditionMustBeTrue;
+		if (useDecrementer)
+		{
+			IMLReg ctrRegister = PPCRecompilerImlGen_loadRegister(ppcImlGenContext, PPCREC_NAME_SPR0+SPR_CTR);
+			IMLReg tmpBoolReg = _GetRegTemporaryS8(ppcImlGenContext, 1);
+			ppcImlGenContext->emitInst().make_r_r_s32(IMLOperation::OP_SUB, ctrRegister, ctrRegister, 1);
+			ppcImlGenContext->emitInst().make_compare_s32(ctrRegister, 0, tmpBoolReg, decrementerMustBeZero ? IMLCondition::EQ : IMLCondition::NEQ);
+			takenReg = tmpBoolReg;
+			takenIfTrue = true;
+		}
+		PPCBasicBlockInfo* currentBasicBlock = ppcImlGenContext->currentBasicBlock;
+		IMLSegment* farSeg = PPCIMLGen_CreateNewSegmentAsBranchTarget(*ppcImlGenContext, *currentBasicBlock);
+		ppcImlGenContext->emitInst().make_conditional_jump(takenReg, takenIfTrue);
+		farSeg->AppendInstruction()->make_macro(IMLOperation::MACRO_B_FAR, ppcImlGenContext->ppcAddressOfCurrentInstruction, jumpAddressDest, ppcImlGenContext->cyclesSinceLastBranch, IMLREG_INVALID);
+		return true;
 	}
 	// generate iml instructions depending on flags
 	if( useDecrementer )
