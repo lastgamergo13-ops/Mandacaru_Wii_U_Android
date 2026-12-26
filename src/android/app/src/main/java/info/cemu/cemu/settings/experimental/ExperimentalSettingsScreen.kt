@@ -355,6 +355,16 @@ fun ExperimentalSettingsScreen(navigateBack: () -> Unit, goToQualityOfLifeSettin
             label = "Processador: operacoes de bits",
             description = "Desligado por padrao. Gera menos instrucoes no processador. Se o jogo travar ou se comportar errado, desligue. Vale depois de fechar o app por completo.",
         )
+        MandacaruToggle(
+            flag = NativeSettings.MandacaruFlag.STREAMOUT_KEEP_UNWRITTEN,
+            label = "Streamout: nao gravar bytes vazios na memoria",
+            description = "Ligado por padrao. So age com o resultado visivel para a CPU ligado. Vale ao abrir o proximo jogo.",
+        )
+        MandacaruToggle(
+            flag = NativeSettings.MandacaruFlag.TURNIP_LOG,
+            label = "Log: mensagens do driver Turnip",
+            description = "Copia para o log.txt o que o driver Turnip escreve. Vale depois de fechar o app por completo.",
+        )
         SingleSelection(
             label = tr("Depuracao: mostrar alvo bruto (deixe Desligado)"),
             initialChoice = NativeSettings::getMandacaruDebugView,

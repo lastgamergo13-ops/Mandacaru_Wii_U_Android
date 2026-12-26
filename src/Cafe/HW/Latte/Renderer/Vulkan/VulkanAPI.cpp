@@ -153,6 +153,7 @@ bool InitializeDeviceVulkan(VkDevice device)
 #include <sstream>
 #include "config/CemuConfig.h"
 #include "config/ActiveSettings.h"
+#include "Cafe/HW/Latte/Renderer/Vulkan/TurnipLog.h"
 #include "Cafe/GameProfile/GameProfile.h"
 #include "Cemu/Logging/CemuLogging.h"
 #include "Cafe/HW/Latte/Core/RendererInfo.h"
@@ -322,13 +323,27 @@ namespace
 					s_handle = dlopen("libvulkan.so", RTLD_NOW);
 					return s_handle;
 				}
-				// TU_DEBUG is only read by Mesa Turnip, when the instance is created, so it has to be set before loading it
-				if (GetConfig().mandacaru_turnip_sysmem.GetValue())
+				// TU_DEBUG and MESA_LOG are only read by Mesa, when the instance is created, so set them before loading it
 				{
 					const char* prev = getenv("TU_DEBUG");
-					const std::string flags = (prev && *prev) ? std::string(prev) + ",sysmem" : std::string("sysmem");
-					setenv("TU_DEBUG", flags.c_str(), 1);
-					cemuLog_log(LogType::Force, "[Driver] TU_DEBUG={}", flags);
+					std::string flags = prev ? prev : "";
+					auto addFlag = [&flags](const char* flag) {
+						if (!flags.empty())
+							flags += ',';
+						flags += flag;
+					};
+					if (GetConfig().mandacaru_turnip_sysmem.GetValue())
+						addFlag("sysmem");
+					if (GetConfig().mandacaru_turnip_log.GetValue())
+					{
+						addFlag("startup"); // the driver says why something failed to initialize
+						TurnipLog::Setup();
+					}
+					if (!flags.empty())
+					{
+						setenv("TU_DEBUG", flags.c_str(), 1);
+						cemuLog_log(LogType::Force, "[Driver] TU_DEBUG={}", flags);
+					}
 				}
 				void* h = adrenotools_open_libvulkan(RTLD_NOW, ADRENOTOOLS_DRIVER_CUSTOM, tmpDir.c_str(), hookDir.c_str(), customDir.c_str(), libName.c_str(), nullptr, nullptr);
 				if (h)

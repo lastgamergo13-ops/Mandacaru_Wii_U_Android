@@ -310,7 +310,10 @@ uint32 VkTextureChunkedHeap::allocateNewChunk(uint32 chunkIndex, uint32 minimumA
 			CRUMB("VKRMemoryManager: vkAllocateMemory (heap de texturas)");
 			VkResult r = vkAllocateMemory(VulkanRenderer::GetInstance()->GetLogicalDevice(), &allocInfo, nullptr, &imageMemory);
 			if (r != VK_SUCCESS)
+			{
+				cemuLog_log(LogType::Force, "[Diag] vkAllocateMemory de texturas falhou: resultado={} tamanho={}MB tipo={}", (sint32)r, allocationSize / 1024 / 1024, (uint32)memType);
 				continue;
+			}
 			VKMEM_TRACK_ALLOC(imageMemory, allocationSize, memType, 0);
 			m_list_chunkInfo[chunkIndex].mem = imageMemory;
 			return allocationSize;
@@ -327,7 +330,10 @@ uint32 VkTextureChunkedHeap::allocateNewChunk(uint32 chunkIndex, uint32 minimumA
 			CRUMB("VKRMemoryManager: vkAllocateMemory (heap de texturas)");
 			VkResult r = vkAllocateMemory(VulkanRenderer::GetInstance()->GetLogicalDevice(), &allocInfo, nullptr, &imageMemory);
 			if (r != VK_SUCCESS)
+			{
+				cemuLog_log(LogType::Force, "[Diag] vkAllocateMemory de texturas falhou: resultado={} tamanho={}MB tipo={}", (sint32)r, allocationSize / 1024 / 1024, (uint32)memType);
 				continue;
+			}
 			VKMEM_TRACK_ALLOC(imageMemory, allocationSize, memType, 0);
 			m_list_chunkInfo[chunkIndex].mem = imageMemory;
 			return allocationSize;
@@ -511,6 +517,7 @@ bool VKRMemoryManager::CreateBuffer(VkDeviceSize size, VkBufferUsageFlags usage,
 	CRUMB("VKRMemoryManager: vkAllocateMemory (buffer)");
 	if (vkAllocateMemory(m_vkr->GetLogicalDevice(), &allocInfo, nullptr, &bufferMemory) != VK_SUCCESS)
 	{
+		cemuLog_log(LogType::Force, "[Diag] vkAllocateMemory de buffer falhou: tamanho={}KB tipo={}", (uint64)allocInfo.allocationSize / 1024, allocInfo.memoryTypeIndex);
 		vkDestroyBuffer(m_vkr->GetLogicalDevice(), buffer, nullptr);
 		return false;
 	}
@@ -569,6 +576,7 @@ bool VKRMemoryManager::CreateBufferFromHostMemory(void* hostPointer, VkDeviceSiz
 	CRUMB("VKRMemoryManager: vkAllocateMemory (buffer)");
 	if (vkAllocateMemory(m_vkr->GetLogicalDevice(), &allocInfo, nullptr, &bufferMemory) != VK_SUCCESS)
 	{
+		cemuLog_log(LogType::Force, "[Diag] vkAllocateMemory de buffer falhou: tamanho={}KB tipo={}", (uint64)allocInfo.allocationSize / 1024, allocInfo.memoryTypeIndex);
 		vkDestroyBuffer(m_vkr->GetLogicalDevice(), buffer, nullptr);
 		return false;
 	}

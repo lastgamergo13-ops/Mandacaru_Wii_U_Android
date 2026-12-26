@@ -564,6 +564,8 @@ struct CemuConfig
 	ConfigValue<bool> mandacaru_jit_cmp_reuse{ false };         // D1: comparacoes iguais seguidas usam os flags da primeira
 	ConfigValue<bool> mandacaru_jit_function_limit{ false };    // D2: funcoes PowerPC gigantes sao traduzidas em janelas de ~48 KB
 	ConfigValue<bool> mandacaru_jit_rotate_shift{ false };      // D1: rlwinm vira deslocamento + mascara quando a mascara pega um lado so da rotacao
+	ConfigValue<bool> mandacaru_streamout_keep_unwritten{ true };  // copia do streamout para a CPU: bytes que o shader nao escreveu mantem o valor da memoria
+	ConfigValue<bool> mandacaru_turnip_log{ true };              // mensagens do driver Mesa/Turnip no log.txt
 
 	// graphics
 	ConfigValue<GraphicAPI> graphic_api{ kDefaultGraphicsAPI };

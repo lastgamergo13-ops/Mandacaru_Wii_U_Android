@@ -32,6 +32,7 @@
 #include "util/helpers/StringHelpers.h"
 
 #include "config/ActiveSettings.h"
+#include "Cafe/HW/Latte/Renderer/Vulkan/TurnipLog.h"
 #include "config/CemuConfig.h"
 #include "WindowSystem.h"
 
@@ -261,6 +262,8 @@ void VulkanRenderer::DetermineVendor()
 	g_vkIsTurnipDriver = (driverId == VK_DRIVER_ID_MESA_TURNIP) || (std::string_view(properties.properties.deviceName).find("PurpleVK") != std::string_view::npos);
 
 	cemuLog_log(LogType::Force, "Using GPU: {}", properties.properties.deviceName);
+	cemuLog_log(LogType::Force, "[Diag] vendorID=0x{:04x} deviceID=0x{:08x} turnip={}", properties.properties.vendorID, properties.properties.deviceID, g_vkIsTurnipDriver ? 1 : 0);
+	TurnipLog::Poll();
 	// Adreno (Qualcomm driver and Turnip) returns NaN from min/max/clamp with a NaN operand, where the Wii U GPU returns the
 	// other operand, so a NaN the console drops reaches the framebuffer
 	m_useNanClamp = properties.properties.vendorID == 0x5143 && GetConfig().mandacaru_fix_nan_clamp.GetValue();
@@ -1031,7 +1034,7 @@ VulkanRenderer::VulkanRenderer() : Renderer(RendererAPI::Vulkan)
 	m_textureReadbackBufferPtr = (uint8*)bufferPtr;
 
 	// transform feedback ringbuffer
-	VkBufferUsageFlags xfbRingBufferUsage = VK_BUFFER_USAGE_TRANSFER_SRC_BIT | VK_BUFFER_USAGE_STORAGE_BUFFER_BIT;
+	VkBufferUsageFlags xfbRingBufferUsage = VK_BUFFER_USAGE_TRANSFER_SRC_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT | VK_BUFFER_USAGE_STORAGE_BUFFER_BIT;
 	memoryManager->CreateBuffer(LatteStreamout_GetRingBufferSize(), xfbRingBufferUsage, 0, m_xfbRingBuffer, m_xfbRingBufferMemory);
 
 	// occlusion query result buffer
@@ -2127,6 +2130,7 @@ void VulkanRenderer::UnrecoverableError(const char* errMsg) const
 {
 	cemuLog_log(LogType::Force, "Unrecoverable error in Vulkan renderer");
 	cemuLog_log(LogType::Force, "Msg: {}", errMsg);
+	TurnipLog::Poll(); // o que o driver disse antes do erro
 	AndroidDiag::LogSnapshot("erro irrecuperavel do Vulkan"); // RAM/calor/GPU no instante do erro
 	throw std::runtime_error(errMsg);
 }
@@ -2569,6 +2573,7 @@ void VulkanRenderer::SubmitCommandBuffer(VkSemaphore signalSemaphore, VkSemaphor
 			result == VK_ERROR_OUT_OF_DEVICE_MEMORY ? "VK_ERROR_OUT_OF_DEVICE_MEMORY" : "outro";
 		cemuLog_log(LogType::Force, "[Diag] vkQueueSubmit falhou: {} ({}) cmdBufIndex={} totalSubmetidos={} aguardaSemaforoExterno={} waitSemaforos={}",
 			(int)result, name, (int)m_commandBufferIndex, (uint64)m_numSubmittedCmdBuffers, waitSemaphore != VK_NULL_HANDLE, (int)submitInfo.waitSemaphoreCount);
+		TurnipLog::Poll();
 		if (result == VK_ERROR_DEVICE_LOST)
 		{
 			const uint64 cur = (uint64)m_numSubmittedCmdBuffers;
@@ -4935,6 +4940,22 @@ void VulkanRenderer::streamout_setupXfbBuffer(uint32 bufferIndex, sint32 ringBuf
 	VkDeviceSize tfBufferOffset = ringBufferOffset;
 	m_streamoutState.buffer[bufferIndex].enabled = true;
 	m_streamoutState.buffer[bufferIndex].ringBufferOffset = ringBufferOffset;
+
+	// mark the range before the shader writes it, so streamout_flushReadbacks can tell which words it did not write.
+	// Called before the drawcall sets its render pass
+	if (rangeSize >= 4 && GetConfig().mandacaru_streamout_readback.GetValue() && GetConfig().mandacaru_streamout_keep_unwritten.GetValue())
+	{
+		draw_endRenderPass();
+		VkMemoryBarrier barrier{};
+		barrier.sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER;
+		barrier.srcAccessMask = VK_ACCESS_MEMORY_WRITE_BIT;
+		barrier.dstAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
+		vkCmdPipelineBarrier(m_state.currentCommandBuffer, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 1, &barrier, 0, nullptr, 0, nullptr);
+		vkCmdFillBuffer(m_state.currentCommandBuffer, m_xfbRingBuffer, ringBufferOffset, rangeSize & ~3u, XFB_UNWRITTEN_WORD);
+		barrier.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
+		barrier.dstAccessMask = VK_ACCESS_MEMORY_READ_BIT | VK_ACCESS_MEMORY_WRITE_BIT;
+		vkCmdPipelineBarrier(m_state.currentCommandBuffer, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, 0, 1, &barrier, 0, nullptr, 0, nullptr);
+	}
 }
 
 void VulkanRenderer::streamout_begin()
@@ -4948,6 +4969,8 @@ void VulkanRenderer::streamout_rendererFinishDrawcall()
 	m_streamoutState.buffer[2].enabled = false;
 	m_streamoutState.buffer[3].enabled = false;
 }
+
+extern std::atomic<uint64> g_latteSoWords, g_latteSoWordsUnwritten;
 
 // records a copy of the streamout output into host visible memory. Called inside a drawcall, so it never submits: when
 // the buffer is full the results of that drawcall are not copied
@@ -5016,8 +5039,30 @@ void VulkanRenderer::streamout_flushReadbacks()
 		vkInvalidateMappedMemoryRanges(m_logicalDevice, 1, &range);
 	}
 	// the data is already in guest byte order, it mirrors what the buffer cache receives
+	const bool keepUnwritten = GetConfig().mandacaru_streamout_keep_unwritten.GetValue();
 	for (const XfbReadback& readback : m_xfbReadbacks)
-		memcpy(memory_getPointerFromPhysicalOffset(readback.physAddress), m_xfbReadbackPtr + readback.bufferOffset, readback.size);
+	{
+		uint8* dst = memory_getPointerFromPhysicalOffset(readback.physAddress);
+		const uint8* src = m_xfbReadbackPtr + readback.bufferOffset;
+		if (!keepUnwritten)
+		{
+			memcpy(dst, src, readback.size);
+			continue;
+		}
+		const uint32 words = readback.size / 4;
+		uint32 unwritten = 0;
+		for (uint32 i = 0; i < words; i++)
+		{
+			uint32 value;
+			memcpy(&value, src + i * 4, 4);
+			if (value == XFB_UNWRITTEN_WORD)
+				unwritten++;
+			else
+				memcpy(dst + i * 4, &value, 4);
+		}
+		g_latteSoWords.fetch_add(words, std::memory_order_relaxed);
+		g_latteSoWordsUnwritten.fetch_add(unwritten, std::memory_order_relaxed);
+	}
 	m_xfbReadbacks.clear();
 	m_xfbReadbackWriteIndex = 0;
 }

@@ -693,6 +693,7 @@ private:
 	VkDeviceMemory m_xfbRingBufferMemory = VK_NULL_HANDLE;
 	// streamout readback, created on first use
 	static constexpr uint32 XFB_READBACK_SIZE = 16 * 1024 * 1024;
+	static constexpr uint32 XFB_UNWRITTEN_WORD = 0x7FB5A5E1; // a value streamout output is very unlikely to produce
 	struct XfbReadback { uint32 bufferOffset; MPTR physAddress; uint32 size; };
 	std::vector<XfbReadback> m_xfbReadbacks;
 	VkBuffer m_xfbReadbackBuffer = VK_NULL_HANDLE;
