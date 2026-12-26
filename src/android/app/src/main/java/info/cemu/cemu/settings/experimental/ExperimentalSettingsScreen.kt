@@ -340,6 +340,11 @@ fun ExperimentalSettingsScreen(navigateBack: () -> Unit, goToQualityOfLifeSettin
             label = "Processador: operacoes com constante",
             description = "Desligado por padrao. Gera menos instrucoes no processador. Se o jogo travar ou se comportar errado, desligue. Vale depois de fechar o app por completo.",
         )
+        MandacaruToggle(
+            flag = NativeSettings.MandacaruFlag.JIT_CMP_REUSE,
+            label = "Processador: reaproveitar comparacoes",
+            description = "Desligado por padrao. Gera menos instrucoes no processador. Se o jogo travar ou se comportar errado, desligue. Vale depois de fechar o app por completo.",
+        )
         SingleSelection(
             label = tr("Depuracao: mostrar alvo bruto (deixe Desligado)"),
             initialChoice = NativeSettings::getMandacaruDebugView,

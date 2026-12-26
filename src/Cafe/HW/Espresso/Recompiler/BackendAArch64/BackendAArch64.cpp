@@ -458,6 +458,25 @@ struct AArch64GenContext_t : CodeGenerator
 	}
 	// cold code emitted after the main code
 	std::vector<std::function<void()>> m_coldCode;
+
+	// flags left by the last compare. Only valid while nothing was emitted after it (end == getSize()): cset does not
+	// change the flags, and segment entries (jump targets) reset it
+	struct
+	{
+		size_t end = SIZE_MAX;
+		uint32 kind = 0, a = 0, b = 0;
+	} m_lastFlags;
+
+	static bool UseCompareReuse()
+	{
+		static const bool s_enabled = GetConfig().mandacaru_jit_cmp_reuse.GetValue();
+		return s_enabled;
+	}
+
+	bool flagsStillValid(uint32 kind, uint32 a, uint32 b) const
+	{
+		return UseCompareReuse() && m_lastFlags.end == getSize() && m_lastFlags.kind == kind && m_lastFlags.a == a && m_lastFlags.b == b;
+	}
 	size_t m_coldCodeFirstUse = 0; // code offset of the first branch into the pending cold code
 
 	void addColdCode(std::function<void()>&& code)
@@ -1221,8 +1240,14 @@ void AArch64GenContext_t::compare(IMLInstruction* imlInstruction)
 	WReg regA = gpReg<WReg>(imlInstruction->op_compare.regA);
 	WReg regB = gpReg<WReg>(imlInstruction->op_compare.regB);
 	Cond cond = ImlCondToArm64Cond(imlInstruction->op_compare.cond);
-	cmp(regA, regB);
+	if (!flagsStillValid(1, regA.getIdx(), regB.getIdx()))
+		cmp(regA, regB);
 	cset(regR, cond);
+	// the result register can be one of the compared ones
+	if (regR.getIdx() != regA.getIdx() && regR.getIdx() != regB.getIdx())
+		m_lastFlags = {getSize(), 1, regA.getIdx(), regB.getIdx()};
+	else
+		m_lastFlags.end = SIZE_MAX;
 }
 
 void AArch64GenContext_t::compare_s32(IMLInstruction* imlInstruction)
@@ -2057,8 +2082,10 @@ void AArch64GenContext_t::fpr_compare(IMLInstruction* imlInstruction)
 	DReg regA = fpReg<DReg>(imlInstruction->op_fpr_compare.regA);
 	DReg regB = fpReg<DReg>(imlInstruction->op_fpr_compare.regB);
 	auto cond = ImlFPCondToArm64Cond(imlInstruction->op_fpr_compare.cond);
-	fcmp(regA, regB);
+	if (!flagsStillValid(2, regA.getIdx(), regB.getIdx()))
+		fcmp(regA, regB);
 	cset(regR, cond);
+	m_lastFlags = {getSize(), 2, regA.getIdx(), regB.getIdx()};
 }
 
 void AArch64GenContext_t::call_imm(IMLInstruction* imlInstruction)
@@ -2090,6 +2117,7 @@ static bool PPCRecompiler_generateAArch64CodeInner(struct PPCRecFunction_t* PPCR
 			break;
 		aarch64GenContext.flushColdCodeIfFar();
 		segIt->x64Offset = aarch64GenContext.getSize();
+		aarch64GenContext.m_lastFlags.end = SIZE_MAX; // a segment can be entered by a jump: flags are unknown there
 
 		aarch64GenContext.storeSegmentStart(segIt);
 
