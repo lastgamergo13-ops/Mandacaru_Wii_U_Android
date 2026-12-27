@@ -566,6 +566,7 @@ struct CemuConfig
 	ConfigValue<bool> mandacaru_jit_rotate_shift{ false };      // D1: rlwinm vira deslocamento + mascara quando a mascara pega um lado so da rotacao
 	ConfigValue<bool> mandacaru_streamout_keep_unwritten{ true };  // copia do streamout para a CPU: bytes que o shader nao escreveu mantem o valor da memoria
 	ConfigValue<bool> mandacaru_turnip_log{ true };              // mensagens do driver Mesa/Turnip no log.txt
+	ConfigValue<bool> mandacaru_lowram_texture_cleanup{ true };  // com pouca RAM (nao critica) descarta texturas sem uso; desligar serve para testar texturas corrompidas
 
 	// graphics
 	ConfigValue<GraphicAPI> graphic_api{ kDefaultGraphicsAPI };

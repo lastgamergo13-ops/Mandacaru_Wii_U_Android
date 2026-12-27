@@ -365,6 +365,11 @@ fun ExperimentalSettingsScreen(navigateBack: () -> Unit, goToQualityOfLifeSettin
             label = "Log: mensagens do driver Turnip",
             description = "Copia para o log.txt o que o driver Turnip escreve. Vale depois de fechar o app por completo.",
         )
+        MandacaruToggle(
+            flag = NativeSettings.MandacaruFlag.LOWRAM_TEXTURE_CLEANUP,
+            label = "Liberar texturas quando a RAM fica baixa",
+            description = "Ligado por padrao. Desligue para testar texturas com defeito: usa mais memoria e o Android pode fechar o app. Em situacao critica a limpeza acontece mesmo assim.",
+        )
         SingleSelection(
             label = tr("Depuracao: mostrar alvo bruto (deixe Desligado)"),
             initialChoice = NativeSettings::getMandacaruDebugView,

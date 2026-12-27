@@ -8,6 +8,7 @@
 //   monitoramento roda sozinho, numa thread de fundo dedicada, iniciada por Init() (ver
 //   MonitorThread() abaixo).
 
+#include "config/CemuConfig.h"
 #include "AndroidMemoryManager.h"
 #include "Cafe/HW/Latte/Core/Latte.h"
 #include <sys/sysinfo.h>
@@ -142,7 +143,8 @@ static void MonitorThread() {
             static auto lastAutoCleanup = std::chrono::steady_clock::now() - std::chrono::seconds(60);
             static uint64_t availAtLastCleanup = 0;
             static int fruitlessCleanups = 0; // limpezas seguidas que NAO aumentaram a RAM livre
-            if (level != MemoryPressureLevel::Normal) {
+            if (level != MemoryPressureLevel::Normal &&
+                (level == MemoryPressureLevel::Critical || GetConfig().mandacaru_lowram_texture_cleanup.GetValue())) {
                 auto nowTp = std::chrono::steady_clock::now();
                 // Recuo exponencial. Nos logs (celular de 6 GB, ~730 MB livres = abaixo do limite de 14%) a limpeza disparava a cada
                 // 6 s para sempre sem nunca recuperar RAM: as texturas eram descartadas e recarregadas sem parar (a decodificacao de

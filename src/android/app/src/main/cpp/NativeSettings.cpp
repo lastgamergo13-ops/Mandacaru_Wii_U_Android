@@ -961,6 +961,7 @@ static ConfigValue<bool>* MandacaruFlagByIndex(jint index)
 	case 41: return &c.mandacaru_jit_rotate_shift;
 	case 42: return &c.mandacaru_streamout_keep_unwritten;
 	case 43: return &c.mandacaru_turnip_log;
+	case 44: return &c.mandacaru_lowram_texture_cleanup;
 	default: return nullptr;
 	}
 }

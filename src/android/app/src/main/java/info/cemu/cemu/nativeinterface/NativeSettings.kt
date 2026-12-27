@@ -622,6 +622,7 @@ object NativeSettings {
         const val JIT_ROTATE_SHIFT = 41 // desligado por padrao
         const val STREAMOUT_KEEP_UNWRITTEN = 42
         const val TURNIP_LOG = 43
+        const val LOWRAM_TEXTURE_CLEANUP = 44
     }
 
     @JvmStatic

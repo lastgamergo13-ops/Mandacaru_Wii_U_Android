@@ -70,6 +70,7 @@ XMLConfigParser CemuConfig::Load(XMLConfigParser& parser)
 	mandacaru_jit_rotate_shift = parser.get("mandacaru_jit_rotate_shift", mandacaru_jit_rotate_shift.GetInitValue());
 	mandacaru_streamout_keep_unwritten = parser.get("mandacaru_streamout_keep_unwritten", mandacaru_streamout_keep_unwritten.GetInitValue());
 	mandacaru_turnip_log = parser.get("mandacaru_turnip_log", mandacaru_turnip_log.GetInitValue());
+	mandacaru_lowram_texture_cleanup = parser.get("mandacaru_lowram_texture_cleanup", mandacaru_lowram_texture_cleanup.GetInitValue());
 	enable_recompiler_aot_cache = parser.get("enable_recompiler_aot_cache_v2", enable_recompiler_aot_cache.GetInitValue());
 	limit_shader_compiler_threads = parser.get("limit_shader_compiler_threads", limit_shader_compiler_threads.GetInitValue());
 	limit_to_half_fps = parser.get("limit_to_half_fps", limit_to_half_fps.GetInitValue());
@@ -434,6 +435,7 @@ XMLConfigParser CemuConfig::Save(XMLConfigParser& parser)
 	config.set("mandacaru_jit_rotate_shift", mandacaru_jit_rotate_shift.GetValue());
 	config.set("mandacaru_streamout_keep_unwritten", mandacaru_streamout_keep_unwritten.GetValue());
 	config.set("mandacaru_turnip_log", mandacaru_turnip_log.GetValue());
+	config.set("mandacaru_lowram_texture_cleanup", mandacaru_lowram_texture_cleanup.GetValue());
 	config.set("enable_recompiler_aot_cache_v2", enable_recompiler_aot_cache.GetValue());
 	config.set("limit_shader_compiler_threads", limit_shader_compiler_threads.GetValue());
 	config.set("limit_to_half_fps", limit_to_half_fps.GetValue());
