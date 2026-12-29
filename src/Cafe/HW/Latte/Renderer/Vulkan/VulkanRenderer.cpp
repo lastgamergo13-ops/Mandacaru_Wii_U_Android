@@ -273,6 +273,7 @@ void VulkanRenderer::DetermineVendor()
 	m_useLoopLimit = GetConfig().mandacaru_loop_limit.GetValue();
 	m_useSemaphoreChain = !(GetConfig().mandacaru_mali_no_sem_chain.GetValue() && (properties.properties.vendorID == 0x13B5 /* ARM */ || g_vkIsTurnipDriver));
 	m_turnipPassBarrier = g_vkIsTurnipDriver && GetConfig().mandacaru_turnip_pass_barrier.GetValue();
+	m_fragOnlyBarriers = (g_vkIsTurnipDriver || properties.properties.vendorID == 0x13B5 /* ARM */) && GetConfig().mandacaru_frag_only_barriers.GetValue();
 	{
 		// Mandacaru (diagnostico): todos os botoes da tela Correcoes Mandacaru, como estao nesta execucao
 		auto& cfg = GetConfig();

@@ -253,7 +253,7 @@ fun ExperimentalSettingsScreen(navigateBack: () -> Unit, goToQualityOfLifeSettin
         MandacaruToggle(
             flag = NativeSettings.MandacaruFlag.STREAMOUT_READBACK,
             label = "Streamout: resultado visivel para a CPU",
-            description = "Desligado por padrao. Copia o que a GPU calculou por streamout para a memoria do jogo (teste no Watch Dogs). A CPU passa a esperar a GPU, o que pode reduzir o fps. So no Vulkan.",
+            description = "Ligado por padrao. Copia o que a GPU calculou por streamout para a memoria do jogo; sem isso o mundo do Watch Dogs nao aparece. So no Vulkan.",
         )
         MandacaruToggle(
             flag = NativeSettings.MandacaruFlag.PRELOAD_RAM_LIMIT,
@@ -374,6 +374,11 @@ fun ExperimentalSettingsScreen(navigateBack: () -> Unit, goToQualityOfLifeSettin
             flag = NativeSettings.MandacaruFlag.BUFFER_HASH_CRC,
             label = "Menos CPU no controle de memoria",
             description = "Desligado por padrao. Usa uma instrucao do processador para perceber mudancas na memoria. Se aparecer geometria errada, desligue. Vale ao abrir o proximo jogo.",
+        )
+        MandacaruToggle(
+            flag = NativeSettings.MandacaruFlag.FRAG_ONLY_BARRIERS,
+            label = "Mali/Turnip: barreiras so de fragmento",
+            description = "Desligado por padrao. Menos espera na GPU. Se aparecer textura atrasada ou piscando, desligue. Vale ao abrir o proximo jogo.",
         )
         SingleSelection(
             label = tr("Depuracao: mostrar alvo bruto (deixe Desligado)"),

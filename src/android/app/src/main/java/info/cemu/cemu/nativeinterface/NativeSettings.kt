@@ -624,6 +624,7 @@ object NativeSettings {
         const val TURNIP_LOG = 43
         const val LOWRAM_TEXTURE_CLEANUP = 44
         const val BUFFER_HASH_CRC = 45 // desligado por padrao
+        const val FRAG_ONLY_BARRIERS = 46 // desligado por padrao
     }
 
     @JvmStatic

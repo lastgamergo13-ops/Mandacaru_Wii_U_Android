@@ -963,6 +963,7 @@ static ConfigValue<bool>* MandacaruFlagByIndex(jint index)
 	case 43: return &c.mandacaru_turnip_log;
 	case 44: return &c.mandacaru_lowram_texture_cleanup;
 	case 45: return &c.mandacaru_buffer_hash_crc;
+	case 46: return &c.mandacaru_frag_only_barriers;
 	default: return nullptr;
 	}
 }

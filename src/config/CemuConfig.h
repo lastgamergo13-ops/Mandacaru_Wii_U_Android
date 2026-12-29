@@ -543,7 +543,7 @@ struct CemuConfig
 	ConfigValue<bool> mandacaru_fix_swap_keep_image{ true }; // Vulkan: swap sem nada copiado mantem a imagem anterior (LEGO Batman 2)
 	ConfigValue<bool> mandacaru_fix_ghs_guest_mutex{ true }; // __ghsLock/__ghsUnlock com OSMutex do guest (desligado = mutex do host, como antes)
 	ConfigValue<bool> mandacaru_fix_drop_broken_update{ true }; // Inicia o titulo sem uma atualizacao conhecida por quebrar o jogo (ZombiU v32)
-	ConfigValue<bool> mandacaru_streamout_readback{ false };    // copia o resultado do streamout para a memoria do jogo (a CPU consegue ler); custa fps
+	ConfigValue<bool> mandacaru_streamout_readback{ true };    // copia o resultado do streamout para a memoria do jogo (a CPU consegue ler); custa fps
 	ConfigValue<bool> mandacaru_preload_ram_limit{ true };       // pre-carga de pipelines com 1 thread (< 6 GiB de RAM) ou 2: menos RAM, carregamento mais lento
 	ConfigValue<bool> mandacaru_fix_nan_clamp{ true };          // Adreno: MIN/MAX/clamp dos shaders tratam NaN como o Wii U (estadio branco no Watch Dogs)
 	ConfigValue<bool> mandacaru_fix_relwrite_switch{ true };    // Adreno: escrita indexada em registrador vira switch (evita queda do compilador da Qualcomm)
@@ -568,6 +568,7 @@ struct CemuConfig
 	ConfigValue<bool> mandacaru_turnip_log{ true };              // mensagens do driver Mesa/Turnip no log.txt
 	ConfigValue<bool> mandacaru_lowram_texture_cleanup{ true };  // com pouca RAM (nao critica) descarta texturas sem uso; desligar serve para testar texturas corrompidas
 	ConfigValue<bool> mandacaru_buffer_hash_crc{ false };          // C3: detectar mudanca de memoria do buffer cache com a instrucao CRC32C do processador
+	ConfigValue<bool> mandacaru_frag_only_barriers{ false };       // C1 (Mali e Turnip): barreiras de imagem sem os estagios de vertice e geometria
 
 	// graphics
 	ConfigValue<GraphicAPI> graphic_api{ kDefaultGraphicsAPI };

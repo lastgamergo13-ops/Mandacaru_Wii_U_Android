@@ -777,6 +777,7 @@ private:
 	// barrier instead (Mali CSF serializes chained binary semaphores, Turnip on KGSL may wait for them on the CPU)
 	bool m_useSemaphoreChain = true;
 	bool m_turnipPassBarrier = false; // full memory barrier after every render pass (Turnip)
+	bool m_fragOnlyBarriers = false; // image barriers leave out the vertex and geometry stages (Mali, Turnip)
 	void cmdQueueOrderBarrier(VkCommandBuffer cmd);
 
 	VkSemaphore GetLastSubmittedCmdBufferSemaphore()
@@ -1034,6 +1035,15 @@ private:
 		imageMemBarrier.dstAccessMask = 0;
 		barrier_calcStageAndMask<TSrcSyncOp>(srcStages, imageMemBarrier.srcAccessMask);
 		barrier_calcStageAndMask<TDstSyncOp>(dstStages, imageMemBarrier.dstAccessMask);
+		if (m_fragOnlyBarriers)
+		{
+			// waiting for vertex work on every copy or clear stalls tile based GPUs between their two queues
+			constexpr VkPipelineStageFlags vertexStages = VK_PIPELINE_STAGE_VERTEX_SHADER_BIT | VK_PIPELINE_STAGE_GEOMETRY_SHADER_BIT;
+			if ((srcStages & ~vertexStages) != 0)
+				srcStages &= ~vertexStages;
+			if ((dstStages & ~vertexStages) != 0)
+				dstStages &= ~vertexStages;
+		}
 		imageMemBarrier.image = imageVk;
 		imageMemBarrier.subresourceRange = subresourceRange;
 		imageMemBarrier.oldLayout = oldLayout;
