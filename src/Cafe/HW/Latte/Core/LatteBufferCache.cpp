@@ -2,6 +2,30 @@
 #include "util/ChunkedHeap/ChunkedHeap.h"
 #include "util/helpers/fspinlock.h"
 #include "config/ActiveSettings.h"
+#include "config/CemuConfig.h"
+
+static bool s_useCrcHash = false; // set in LatteBufferCache_init
+
+#if defined(__aarch64__)
+// CRC32C in four independent lanes over one cache page. The CRC instruction is cheaper than the four 64-bit multiplies
+__attribute__((target("crc"))) static uint64 HashPageCrc32c(const uint8* mem, uint32 size)
+{
+	const uint64* ptr = (const uint64*)mem;
+	const uint64* end = ptr + size / sizeof(uint64);
+	uint32 h0 = 0, h1 = 0, h2 = 0, h3 = 0;
+	while (ptr < end)
+	{
+		h0 = __builtin_arm_crc32cd(h0, ptr[0]);
+		h1 = __builtin_arm_crc32cd(h1, ptr[1]);
+		h2 = __builtin_arm_crc32cd(h2, ptr[2]);
+		h3 = __builtin_arm_crc32cd(h3, ptr[3]);
+		ptr += 4;
+	}
+	const uint64 low = (uint64)h0 | ((uint64)h1 << 32);
+	const uint64 high = (uint64)h2 | ((uint64)h3 << 32);
+	return low ^ ((high << 17) | (high >> 47));
+}
+#endif
 
 #define CACHE_PAGE_SIZE		0x400
 #define CACHE_PAGE_SIZE_M1	(CACHE_PAGE_SIZE-1)
@@ -1359,6 +1383,10 @@ private:
 		static const uint64 k3 = 0xA4C7AE9D;
 
 		cemu_assert_debug((CACHE_PAGE_SIZE % 32) == 0);
+#if defined(__aarch64__)
+		if (s_useCrcHash)
+			return HashPageCrc32c(mem, CACHE_PAGE_SIZE);
+#endif
 		const uint64* ptr = (const uint64*)mem;
 		const uint64* end = ptr + (CACHE_PAGE_SIZE / sizeof(uint64));
 
@@ -1446,6 +1474,13 @@ private:
 	static std::vector<uint32> g_deallocateQueue;
 
 public:
+	// choose the hash before any page is cached, the precomputed streamout hash depends on it
+	static void ConfigureHash(bool useCrc)
+	{
+		s_useCrcHash = useCrc;
+		c_fullStreamoutPageHash = genStreamoutPageHash();
+	}
+
     static void UnloadAll()
     {
         size_t i = 0;
@@ -1730,6 +1765,7 @@ void LatteBufferCache_processDeallocations()
 void LatteBufferCache_init(size_t bufferSize)
 {
 	cemu_assert_debug(g_gpuBufferCache.IsEmpty());
+	BufferCacheNode::ConfigureHash(GetConfig().mandacaru_buffer_hash_crc.GetValue());
 	g_gpuBufferHeap.reset(new VHeap(nullptr, (uint32)bufferSize));
 	g_renderer->bufferCache_init((uint32)bufferSize);
 }

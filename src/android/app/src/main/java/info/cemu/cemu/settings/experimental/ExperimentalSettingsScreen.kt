@@ -370,6 +370,11 @@ fun ExperimentalSettingsScreen(navigateBack: () -> Unit, goToQualityOfLifeSettin
             label = "Liberar texturas quando a RAM fica baixa",
             description = "Ligado por padrao. Desligue para testar texturas com defeito: usa mais memoria e o Android pode fechar o app. Em situacao critica a limpeza acontece mesmo assim.",
         )
+        MandacaruToggle(
+            flag = NativeSettings.MandacaruFlag.BUFFER_HASH_CRC,
+            label = "Menos CPU no controle de memoria",
+            description = "Desligado por padrao. Usa uma instrucao do processador para perceber mudancas na memoria. Se aparecer geometria errada, desligue. Vale ao abrir o proximo jogo.",
+        )
         SingleSelection(
             label = tr("Depuracao: mostrar alvo bruto (deixe Desligado)"),
             initialChoice = NativeSettings::getMandacaruDebugView,

@@ -623,6 +623,7 @@ object NativeSettings {
         const val STREAMOUT_KEEP_UNWRITTEN = 42
         const val TURNIP_LOG = 43
         const val LOWRAM_TEXTURE_CLEANUP = 44
+        const val BUFFER_HASH_CRC = 45 // desligado por padrao
     }
 
     @JvmStatic

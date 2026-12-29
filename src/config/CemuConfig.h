@@ -567,6 +567,7 @@ struct CemuConfig
 	ConfigValue<bool> mandacaru_streamout_keep_unwritten{ true };  // copia do streamout para a CPU: bytes que o shader nao escreveu mantem o valor da memoria
 	ConfigValue<bool> mandacaru_turnip_log{ true };              // mensagens do driver Mesa/Turnip no log.txt
 	ConfigValue<bool> mandacaru_lowram_texture_cleanup{ true };  // com pouca RAM (nao critica) descarta texturas sem uso; desligar serve para testar texturas corrompidas
+	ConfigValue<bool> mandacaru_buffer_hash_crc{ false };          // C3: detectar mudanca de memoria do buffer cache com a instrucao CRC32C do processador
 
 	// graphics
 	ConfigValue<GraphicAPI> graphic_api{ kDefaultGraphicsAPI };
